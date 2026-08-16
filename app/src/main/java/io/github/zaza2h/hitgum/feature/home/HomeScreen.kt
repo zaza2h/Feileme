@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircle
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,21 +38,12 @@ private data class SummaryItem(val label: String, val value: String)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    onOpenSettings: () -> Unit,
     onRecord: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text("Daymark") },
-            actions = {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = stringResource(R.string.settings)
-                    )
-                }
-            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
             )
@@ -230,7 +219,7 @@ private fun RecentSummary() {
 @Composable
 private fun HomeScreenLightPreview() {
     DaymarkTheme(dynamicColor = false) {
-        HomeScreen(onOpenSettings = {}, onRecord = {})
+        HomeScreen(onRecord = {})
     }
 }
 
@@ -244,6 +233,6 @@ private fun HomeScreenLightPreview() {
 @Composable
 private fun HomeScreenDarkPreview() {
     DaymarkTheme(dynamicColor = false) {
-        HomeScreen(onOpenSettings = {}, onRecord = {})
+        HomeScreen(onRecord = {})
     }
 }

@@ -27,7 +27,6 @@ fun DaymarkNavHost(
     ) {
         composable(DaymarkTopLevelDestination.Home.route) {
             HomeScreen(
-                onOpenSettings = { navController.navigate(DaymarkRoutes.Settings) },
                 onRecord = onRecordRequest
             )
         }
@@ -37,9 +36,8 @@ fun DaymarkNavHost(
         composable(DaymarkTopLevelDestination.Statistics.route) {
             StatisticsScreen()
         }
-        composable(DaymarkRoutes.Settings) {
+        composable(DaymarkTopLevelDestination.Settings.route) {
             SettingsScreen(
-                onBack = navController::navigateUp,
                 onOpenAbout = { navController.navigate(DaymarkRoutes.About) }
             )
         }

@@ -21,7 +21,6 @@ import io.github.zaza2h.hitgum.navigation.DaymarkTopLevelDestination
 import kotlinx.coroutines.launch
 
 private val SecondaryRoutes = setOf(
-    DaymarkRoutes.Settings,
     DaymarkRoutes.About,
     DaymarkRoutes.Changelog
 )

@@ -42,11 +42,18 @@ private data class ReleaseNote(
 // Keep this list newest first so each release can be appended at the top.
 private val releaseNotes = listOf(
     ReleaseNote(
+        versionRes = R.string.changelog_alpha_02_version,
+        changeResIds = listOf(
+            R.string.changelog_alpha_02_item_1,
+            R.string.changelog_alpha_02_item_2,
+            R.string.changelog_alpha_02_item_3
+        )
+    ),
+    ReleaseNote(
         versionRes = R.string.changelog_alpha_01_version,
         changeResIds = listOf(
             R.string.changelog_alpha_01_item_1,
-            R.string.changelog_alpha_01_item_2,
-            R.string.changelog_alpha_01_item_3
+            R.string.changelog_alpha_01_item_2
         )
     )
 )

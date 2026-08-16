@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,21 +30,12 @@ import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.settings)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.back)
-                    )
-                }
-            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
             )
@@ -60,22 +49,22 @@ fun SettingsScreen(
                 bottom = 28.dp
             )
         ) {
-            item { SettingsSectionTitle("外观") }
+            item { SettingsSectionTitle(stringResource(R.string.appearance)) }
             item {
                 ListItem(
-                    headlineContent = { Text("跟随系统") },
-                    supportingContent = { Text("自动使用浅色、深色和莫奈动态取色") },
+                    headlineContent = { Text(stringResource(R.string.color_scheme)) },
+                    supportingContent = { Text(stringResource(R.string.color_scheme_summary)) },
                     leadingContent = {
                         Icon(Icons.Rounded.Settings, contentDescription = null)
                     }
                 )
             }
             item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
-            item { SettingsSectionTitle("数据与隐私") }
+            item { SettingsSectionTitle(stringResource(R.string.data_and_privacy)) }
             item {
                 ListItem(
-                    headlineContent = { Text("仅保存在本机") },
-                    supportingContent = { Text("不需要账号，不申请网络权限，不参与系统备份") },
+                    headlineContent = { Text(stringResource(R.string.local_only)) },
+                    supportingContent = { Text(stringResource(R.string.local_only_summary)) },
                     leadingContent = {
                         Icon(Icons.Rounded.Lock, contentDescription = null)
                     }
@@ -120,6 +109,6 @@ private fun SettingsSectionTitle(title: String) {
 @Composable
 private fun SettingsScreenPreview() {
     DaymarkTheme(dynamicColor = false) {
-        SettingsScreen(onBack = {}, onOpenAbout = {})
+        SettingsScreen(onOpenAbout = {})
     }
 }
