@@ -1,0 +1,89 @@
+package io.github.zaza2h.hitgum.navigation
+
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import io.github.zaza2h.hitgum.feature.calendar.CalendarScreen
+import io.github.zaza2h.hitgum.feature.home.HomeScreen
+import io.github.zaza2h.hitgum.feature.settings.AboutScreen
+import io.github.zaza2h.hitgum.feature.settings.ChangelogScreen
+import io.github.zaza2h.hitgum.feature.settings.SettingsScreen
+import io.github.zaza2h.hitgum.feature.statistics.StatisticsScreen
+
+private val SecondarySettingsRoutes = setOf(DaymarkRoutes.About, DaymarkRoutes.Changelog)
+private const val SettingsSlideDurationMillis = 240
+
+@Composable
+fun DaymarkNavHost(
+    navController: NavHostController,
+    modifier: Modifier,
+    onRecordRequest: () -> Unit,
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit
+) {
+    val currentDynamicColor by rememberUpdatedState(dynamicColor)
+    val record by rememberUpdatedState(onRecordRequest)
+    val changeColors by rememberUpdatedState(onDynamicColorChange)
+
+    NavHost(
+        navController = navController,
+        startDestination = DaymarkTopLevelDestination.Home.route,
+        modifier = modifier,
+        enterTransition = {
+            if (targetState.destination.route in SecondarySettingsRoutes) {
+                slideIntoContainer(SlideDirection.Start, tween(SettingsSlideDurationMillis))
+            } else {
+                EnterTransition.None
+            }
+        },
+        exitTransition = {
+            if (targetState.destination.route in SecondarySettingsRoutes) {
+                ExitTransition.KeepUntilTransitionsFinished
+            } else {
+                ExitTransition.None
+            }
+        },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = {
+            if (initialState.destination.route in SecondarySettingsRoutes) {
+                slideOutOfContainer(SlideDirection.End, tween(SettingsSlideDurationMillis))
+            } else {
+                ExitTransition.None
+            }
+        }
+    ) {
+        composable(DaymarkTopLevelDestination.Home.route) {
+            HomeScreen(onRecord = { record() })
+        }
+        composable(DaymarkTopLevelDestination.Calendar.route) {
+            CalendarScreen()
+        }
+        composable(DaymarkTopLevelDestination.Statistics.route) {
+            StatisticsScreen()
+        }
+        composable(DaymarkTopLevelDestination.Settings.route) {
+            SettingsScreen(
+                onOpenAbout = { navController.navigate(DaymarkRoutes.About) },
+                dynamicColor = currentDynamicColor,
+                onDynamicColorChange = { changeColors(it) }
+            )
+        }
+        composable(DaymarkRoutes.About) {
+            AboutScreen(
+                onBack = navController::navigateUp,
+                onOpenChangelog = { navController.navigate(DaymarkRoutes.Changelog) }
+            )
+        }
+        composable(DaymarkRoutes.Changelog) {
+            ChangelogScreen(onBack = navController::navigateUp)
+        }
+    }
+}

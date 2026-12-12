@@ -1,0 +1,79 @@
+<resources>
+    <string name="app_name">Daymark</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_calendar">日历</string>
+    <string name="nav_statistics">统计</string>
+    <string name="settings">设置</string>
+    <string name="appearance">外观</string>
+    <string name="color_scheme">取色</string>
+    <string name="app_information">应用信息</string>
+    <string name="cancel">取消</string>
+    <string name="color_scheme_system">跟随系统</string>
+    <string name="color_scheme_system_summary">使用系统的浅色、深色和动态颜色</string>
+    <string name="color_scheme_daymark">Daymark 蓝</string>
+    <string name="color_scheme_daymark_summary">使用应用内置的蓝色主题</string>
+    <string name="data_and_privacy">数据与隐私</string>
+    <string name="local_only">仅保存在本机</string>
+    <string name="local_only_summary">不需要账号，不申请网络权限，不参与系统备份</string>
+    <string name="about">关于</string>
+    <string name="about_summary">查看应用信息与版本记录</string>
+    <string name="about_app_summary">本地优先的个人记录工具</string>
+    <string name="version_label">当前版本 %1$s</string>
+    <string name="changelog">更新日志</string>
+    <string name="changelog_summary">查看每个版本的更新内容</string>
+    <string name="changelog_alpha_03_version">Alpha 0.3</string>
+    <string name="changelog_alpha_03_item_1">按 Material Design 3 重构首页、日历、统计、设置、关于和更新日志，统一字号、间距和表面色。</string>
+    <string name="changelog_alpha_03_item_2">使用 Material 3 短底栏和自适应侧栏，导航项用填充图标标明选中状态，宽屏标题与正文对齐。</string>
+    <string name="changelog_alpha_03_item_3">首页在首屏突出记录入口，将近期数字并排展示。日历增加回到本月，统计按所选范围或分布显示空态。</string>
+    <string name="changelog_alpha_03_item_4">设置按外观和应用信息分组，取色显示当前值，点开可在系统动态配色与 Daymark 蓝之间切换。</string>
+    <string name="changelog_alpha_03_item_5">记录入口仍会显示接入提示，本版本尚未接入本地记录数据库。</string>
+    <string name="changelog_alpha_03_item_6">主标签直接切换，进入关于与更新日志时横向滑入，返回时反向滑出。</string>
+    <string name="changelog_alpha_02_version">Alpha 0.2</string>
+    <string name="changelog_alpha_02_item_1">将设置加入底栏主导航，与首页、日历和统计并列。</string>
+    <string name="changelog_alpha_02_item_2">将外观中的取色拆分为独立设置项，当前默认跟随系统。</string>
+    <string name="changelog_alpha_02_item_3">重做关于页，并加入按版本倒序排列的更新日志。</string>
+    <string name="changelog_alpha_01_version">Alpha 0.1</string>
+    <string name="changelog_alpha_01_item_1">建立 Daymark 的首页、日历、统计与设置页面框架。</string>
+    <string name="changelog_alpha_01_item_2">确定本地优先的产品基础：数据保存在设备上，不申请网络权限。</string>
+    <string name="back">返回</string>
+    <string name="previous_month">上个月</string>
+    <string name="next_month">下个月</string>
+    <string name="return_to_current_month">回到本月</string>
+    <string name="calendar_month">%1$d 年 %2$d 月</string>
+    <string name="calendar_date">%1$d 年 %2$d 月 %3$d 日，周%4$s</string>
+    <string name="calendar_today">今天，%1$s</string>
+    <string-array name="calendar_weekdays">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
+    <string name="record_now">记录现在</string>
+    <string name="record_not_ready">一键记录将在下一阶段接入本地数据库</string>
+    <string name="dismiss">知道了</string>
+    <string name="since_last_record">距上次记录</string>
+    <string name="no_records">尚无记录</string>
+    <string name="recent_summary">近期汇总</string>
+    <string name="today">今天</string>
+    <string name="last_seven_days">近 7 天</string>
+    <string name="last_thirty_days">近 30 天</string>
+    <string name="last_twelve_months">近 12 个月</string>
+    <string name="total">累计</string>
+    <string name="experience_progress">经验进度</string>
+    <string name="initial_level">等级 1</string>
+    <string name="yearly_records">年度记录</string>
+    <string name="yearly_empty">有记录后，这里会汇总每天的记录次数。</string>
+    <string name="all_time">累计概览</string>
+    <string name="total_records">累计次数</string>
+    <string name="total_experience">累计经验</string>
+    <string name="record_trend">次数趋势</string>
+    <string name="record_distribution">记录分布</string>
+    <string name="weekday_distribution">星期分布</string>
+    <string name="hour_distribution">时段分布</string>
+    <string name="trend_empty">%1$s暂无记录。有记录后可查看次数变化。</string>
+    <string name="weekday_empty">有记录后可查看周一至周日的记录次数。</string>
+    <string name="hour_empty">有记录后可查看一天内各时段的记录次数。</string>
+</resources>
