@@ -2,6 +2,7 @@ package io.github.zaza2h.hitgum.feature.calendar
 
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -36,23 +39,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.R
+import io.github.zaza2h.hitgum.data.DaymarkRecord
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.components.SectionHeading
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 @Composable
-fun CalendarScreen(modifier: Modifier = Modifier) {
+internal fun CalendarScreen(
+    modifier: Modifier = Modifier,
+    records: List<DaymarkRecord> = emptyList(),
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()
+) {
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
-    val today = LocalDate.now()
     val month = YearMonth.from(today).plusMonths(monthOffset.toLong())
+    val counts = remember(records, zone) { records.groupingBy { it.time.atZone(zone).toLocalDate() }.eachCount() }
+    val yearCount = counts.filterKeys { it.year == month.year }.values.sum()
 
     DaymarkScreen(stringResource(R.string.nav_calendar), modifier) {
         item(key = "month", contentType = "calendar") {
             MonthCalendar(
                 month = month,
                 today = today,
+                counts = counts,
                 onPrevious = { monthOffset-- },
                 onNext = { monthOffset++ },
                 onCurrentMonth = { monthOffset = 0 }
@@ -62,7 +74,8 @@ fun CalendarScreen(modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading(stringResource(R.string.yearly_records))
                 Text(
-                    stringResource(R.string.yearly_empty),
+                    if (yearCount == 0) stringResource(R.string.yearly_empty)
+                    else stringResource(R.string.record_count, yearCount),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -76,6 +89,7 @@ fun CalendarScreen(modifier: Modifier = Modifier) {
 private fun MonthCalendar(
     month: YearMonth,
     today: LocalDate,
+    counts: Map<LocalDate, Int>,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onCurrentMonth: () -> Unit
@@ -129,8 +143,14 @@ private fun MonthCalendar(
                                 } else {
                                     formatted
                                 }
+                                val count = counts[date] ?: 0
+                                val spokenDate = if (count > 0) {
+                                    stringResource(R.string.calendar_record_count, description, count)
+                                } else {
+                                    description
+                                }
                                 Surface(
-                                    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                                    modifier = Modifier.clearAndSetSemantics { contentDescription = spokenDate },
                                     shape = MaterialTheme.shapes.small,
                                     color = if (isToday) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -139,11 +159,15 @@ private fun MonthCalendar(
                                     border = if (isToday) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                                         else null
                                 ) {
-                                    Text(
-                                        date.dayOfMonth.toString(),
+                                    Column(
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium)
+                                        if (count > 0) {
+                                            Box(Modifier.size(4.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -2,6 +2,7 @@ package io.github.zaza2h.hitgum
 
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -18,9 +19,25 @@ class DaymarkNavigationTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun recordActionShowsCurrentAvailability() {
+    fun recordActionUpdatesTheIndexAndCanBeUndone() {
         compose.onNodeWithText(label(R.string.record_now)).performClick()
-        compose.onNodeWithText(label(R.string.record_not_ready)).assertIsDisplayed()
+        val saved = label(R.string.record_saved)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText(saved)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(label(R.string.record_just_now)).assertIsDisplayed()
+
+        compose.onNodeWithText(label(R.string.nav_statistics)).performClick()
+        val value = compose.activity.getString(R.string.record_index_value, 3.0)
+        compose.onNodeWithText(value).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.record_undo)).performClick()
+        val resetValue = compose.activity.getString(R.string.record_index_value, 0.0)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText(resetValue)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(label(R.string.nav_home)).performClick()
+        compose.onNodeWithText(label(R.string.no_records)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.record_now)).assertIsEnabled()
     }
 
     @Test

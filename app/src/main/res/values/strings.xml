@@ -21,6 +21,11 @@
     <string name="version_label">当前版本 %1$s</string>
     <string name="changelog">更新日志</string>
     <string name="changelog_summary">查看每个版本的更新内容</string>
+    <string name="changelog_alpha_04_version">Alpha 0.4</string>
+    <string name="changelog_alpha_04_item_1">首页集中显示距上次记录和最长间隔，保留一键记录入口。</string>
+    <string name="changelog_alpha_04_item_2">记录保存在本机，保存后可以撤销刚添加的记录，日历会标记有记录的日期。</string>
+    <string name="changelog_alpha_04_item_3">统计页新增记录指数和时间轴。每条记录计 3 分，每过 10 天减 0.3 分，满 100 天归零。</string>
+    <string name="changelog_alpha_04_item_4">统计页汇总今日、近 7 天和累计记录，并按所选范围、星期或时段显示次数。</string>
     <string name="changelog_alpha_03_version">Alpha 0.3</string>
     <string name="changelog_alpha_03_item_1">按 Material Design 3 重构首页、日历、统计、设置、关于和更新日志，统一字号、间距和表面色。</string>
     <string name="changelog_alpha_03_item_2">使用 Material 3 短底栏和自适应侧栏，导航项用填充图标标明选中状态，宽屏标题与正文对齐。</string>
@@ -52,10 +57,32 @@
         <item>日</item>
     </string-array>
     <string name="record_now">记录现在</string>
-    <string name="record_not_ready">一键记录将在下一阶段接入本地数据库</string>
+    <string name="record_saved">已记录</string>
+    <string name="record_undo">撤销</string>
+    <string name="record_load_failed">无法读取本地记录</string>
+    <string name="record_save_failed">保存失败，请重试</string>
+    <string name="record_undo_failed">撤销失败，记录仍已保存</string>
     <string name="dismiss">知道了</string>
     <string name="since_last_record">距上次记录</string>
     <string name="no_records">尚无记录</string>
+    <string name="longest_gap">最长间隔</string>
+    <string name="longest_gap_empty">至少两条记录后计算</string>
+    <string name="record_just_now">刚刚</string>
+    <string name="record_under_minute">不足 1 分钟</string>
+    <string name="record_duration_days">%1$d 天 %2$d 小时</string>
+    <string name="record_duration_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="record_duration_minutes">%1$d 分钟</string>
+    <string name="record_count">%1$d 次</string>
+    <string name="calendar_record_count">%1$s，%2$d 次记录</string>
+    <string name="weekday_count">周%1$s · %2$d 次</string>
+    <string name="hour_count">%1$02d:00 · %2$d 次</string>
+    <string name="record_index">记录指数</string>
+    <string name="record_index_value">%1$.1f</string>
+    <string name="record_index_description">每条记录从 3 分开始计入，每过 10 个自然日减 0.3 分，满 100 天归零。</string>
+    <string name="record_index_timeline">指数时间轴</string>
+    <string name="record_index_empty">近 100 天暂无记录</string>
+    <string name="record_index_band">距今 %1$d–%2$d 天</string>
+    <string name="record_index_contribution">+%1$.1f</string>
     <string name="recent_summary">近期汇总</string>
     <string name="today">今天</string>
     <string name="last_seven_days">近 7 天</string>

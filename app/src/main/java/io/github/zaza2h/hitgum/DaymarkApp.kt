@@ -1,5 +1,6 @@
 package io.github.zaza2h.hitgum
 
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,23 +18,33 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.zaza2h.hitgum.data.RecordStore
 import io.github.zaza2h.hitgum.navigation.DaymarkNavHost
 import io.github.zaza2h.hitgum.navigation.DaymarkRoutes
 import io.github.zaza2h.hitgum.navigation.DaymarkTopLevelDestination
 import io.github.zaza2h.hitgum.ui.components.MediumWindowWidthDp
+import java.time.Instant
+import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val MediumWindowHeightDp = 480
@@ -53,8 +64,30 @@ fun DaymarkApp(
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val recordMessage = stringResource(R.string.record_not_ready)
-    val dismissLabel = stringResource(R.string.dismiss)
+    val context = LocalContext.current
+    val store = remember(context) { RecordStore.get(context) }
+    val records by store.records.collectAsState()
+    var saving by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    val recordSaved = stringResource(R.string.record_saved)
+    val undo = stringResource(R.string.record_undo)
+    val loadFailed = stringResource(R.string.record_load_failed)
+    val saveFailed = stringResource(R.string.record_save_failed)
+    val undoFailed = stringResource(R.string.record_undo_failed)
+
+    LaunchedEffect(store) {
+        try {
+            store.load()
+        } catch (_: SQLException) {
+            snackbar.showSnackbar(loadFailed)
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            now = ZonedDateTime.now()
+        }
+    }
 
     val navigateTo: (DaymarkTopLevelDestination) -> Unit = { destination ->
         if (destination.route != route) {
@@ -109,10 +142,40 @@ fun DaymarkApp(
             DaymarkNavHost(
                 navController = navController,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                records = records.orEmpty(),
+                now = now,
+                recordEnabled = !saving,
                 onRecordRequest = {
-                    scope.launch {
-                        if (snackbar.currentSnackbarData == null) {
-                            snackbar.showSnackbar(message = recordMessage, actionLabel = dismissLabel)
+                    if (!saving) {
+                        saving = true
+                        val timestamp = Instant.now()
+                        scope.launch {
+                            val record = try {
+                                store.add(timestamp)
+                            } catch (_: SQLException) {
+                                null
+                            } finally {
+                                saving = false
+                            }
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (record == null) {
+                                snackbar.showSnackbar(saveFailed)
+                                return@launch
+                            }
+                            now = ZonedDateTime.now()
+                            val result = snackbar.showSnackbar(
+                                message = recordSaved,
+                                actionLabel = undo,
+                                withDismissAction = true
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                try {
+                                    store.remove(record.id)
+                                } catch (_: SQLException) {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    snackbar.showSnackbar(undoFailed)
+                                }
+                            }
                         }
                     }
                 },
