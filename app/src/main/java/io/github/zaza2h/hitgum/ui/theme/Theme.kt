@@ -1,7 +1,5 @@
 package io.github.zaza2h.hitgum.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,36 +10,56 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = DaymarkDarkPrimary,
+    onPrimary = DaymarkDarkOnPrimary,
+    primaryContainer = DaymarkDarkPrimaryContainer,
+    onPrimaryContainer = DaymarkDarkOnPrimaryContainer,
+    secondary = DaymarkDarkSecondary,
+    secondaryContainer = DaymarkDarkSecondaryContainer,
+    onSecondaryContainer = DaymarkDarkInk,
+    tertiary = DaymarkDarkTertiary,
+    tertiaryContainer = DaymarkDarkTertiaryContainer,
+    background = DaymarkDarkBackground,
+    onBackground = DaymarkDarkInk,
+    surface = DaymarkDarkSurface,
+    surfaceContainerLow = DaymarkDarkSurfaceVariant,
+    surfaceContainer = DaymarkDarkNavigationSurface,
+    onSurface = DaymarkDarkInk,
+    surfaceVariant = DaymarkDarkSurfaceVariant,
+    onSurfaceVariant = DaymarkDarkMuted,
+    outline = DaymarkDarkOutline
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primary = DaymarkLightPrimary,
+    onPrimary = DaymarkLightOnPrimary,
+    primaryContainer = DaymarkLightPrimaryContainer,
+    onPrimaryContainer = DaymarkLightOnPrimaryContainer,
+    secondary = DaymarkLightSecondary,
+    secondaryContainer = DaymarkLightSecondaryContainer,
+    onSecondaryContainer = DaymarkLightInk,
+    tertiary = DaymarkLightTertiary,
+    tertiaryContainer = DaymarkLightTertiaryContainer,
+    background = DaymarkLightBackground,
+    onBackground = DaymarkLightInk,
+    surface = DaymarkLightBackground,
+    surfaceContainerLow = DaymarkLightQuietSurface,
+    surfaceContainer = DaymarkLightNavigationSurface,
+    onSurface = DaymarkLightInk,
+    surfaceVariant = DaymarkLightSurfaceVariant,
+    onSurfaceVariant = DaymarkLightMuted,
+    outline = DaymarkLightOutline
 )
 
 @Composable
-fun MyApplicationTheme(
+fun DaymarkTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        dynamicColor -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -52,7 +70,6 @@ fun MyApplicationTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
         content = content
     )
 }
