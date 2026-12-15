@@ -3,6 +3,28 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+abstract class BundleChangelog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        changelog.get().asFile.copyTo(outputDir.file("CHANGELOG.txt").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val source = rootProject.layout.projectDirectory.file("CHANGELOG.txt")
+    val task = tasks.register<BundleChangelog>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Changelog") {
+        changelog.set(source)
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundleChangelog::outputDir)
+}
+
 android {
     namespace = "io.github.zaza2h.hitgum"
     compileSdk {
@@ -15,13 +37,18 @@ android {
         applicationId = "io.github.zaza2h.hitgum"
         minSdk = 31
         targetSdk = 36
-        versionCode = 5
-        versionName = "Alpha 0.5"
+        versionCode = 6
+        versionName = "Alpha 0.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        create("demo") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".demo"
+            matchingFallbacks += "debug"
+        }
         release {
             optimization {
                 enable = false

@@ -3,7 +3,11 @@ package io.github.zaza2h.hitgum
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,12 +15,36 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import io.github.zaza2h.hitgum.feature.settings.ReleaseStage
+import io.github.zaza2h.hitgum.feature.settings.parseChangelog
 import org.junit.Rule
 import org.junit.Test
 
 class DaymarkNavigationTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun homeTimelineHidesRecordAndClosesOnTapOrBack() {
+        val open = compose.onNodeWithContentDescription(label(R.string.expand_timeline))
+        val timeline = compose.onNodeWithText(label(R.string.record_index_timeline))
+        val record = compose.onNodeWithText(label(R.string.record_now))
+        open.performClick()
+        timeline.assertIsDisplayed()
+        record.assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(R.string.collapse_timeline)).performClick()
+        record.assertIsDisplayed()
+        open.performClick()
+        timeline.assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        timeline.assertDoesNotExist()
+        record.assertIsDisplayed()
+        open.performClick()
+        compose.onNodeWithText(label(R.string.nav_statistics)).performClick()
+        timeline.assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.nav_home)).performClick()
+        record.assertIsDisplayed()
+    }
 
     @Test
     fun recordActionUpdatesTheIndexAndCanBeUndone() {
@@ -43,11 +71,18 @@ class DaymarkNavigationTest {
     @Test
     fun calendarCanReturnToTheCurrentMonth() {
         compose.onNodeWithText(label(R.string.nav_calendar)).performClick()
+        val today = compose.onNodeWithText(label(R.string.today))
+        today.assertDoesNotExist()
         compose.onNodeWithContentDescription(label(R.string.next_month)).performClick()
-        val currentMonth = label(R.string.return_to_current_month)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(currentMonth))
-        compose.onNodeWithText(currentMonth).performClick()
-        compose.onNodeWithText(currentMonth).assertIsNotEnabled()
+        today.assertIsDisplayed().performClick()
+        today.assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(R.string.previous_month)).performClick()
+        today.assertIsDisplayed()
+        val grid = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+        grid.performTouchInput { swipeLeft() }
+        today.assertDoesNotExist()
+        grid.performTouchInput { swipeRight() }
+        today.assertIsDisplayed()
     }
 
     @Test
@@ -94,6 +129,30 @@ class DaymarkNavigationTest {
         compose.onNodeWithText(versionLabel).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.changelog)).performClick()
         compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
+        val assets = compose.activity.assets
+        val groups = assets.open("CHANGELOG.txt").bufferedReader().use {
+            parseChangelog(it.readText())
+        }
+        val latest = groups.values.first().first()
+        compose.onNodeWithText(latest.changes.first()).assertIsDisplayed()
+        compose.onNodeWithText(latest.version).performClick()
+        compose.onNodeWithText(latest.changes.first()).assertDoesNotExist()
+        val stage = compose.onNodeWithText(label(when (groups.keys.first()) {
+            ReleaseStage.Stable -> R.string.changelog_stable
+            ReleaseStage.Beta -> R.string.changelog_beta
+            ReleaseStage.Alpha -> R.string.changelog_alpha
+        }))
+        stage.performClick()
+        compose.onNodeWithText(latest.version).assertDoesNotExist()
+        stage.performClick()
+        groups.values.first().getOrNull(1)?.let { older ->
+            compose.onNodeWithText(older.version).performClick()
+            compose.onNodeWithText(older.changes.first()).assertIsDisplayed()
+            compose.onNodeWithText(older.version).performClick()
+        }
+        compose.onNodeWithText(latest.version).performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(latest.changes.last()))
+        compose.onNodeWithText(latest.changes.last()).assertIsDisplayed()
         compose.onNodeWithContentDescription(label(R.string.back)).performClick()
         compose.onNodeWithText(versionLabel).assertIsDisplayed()
     }

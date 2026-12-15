@@ -168,14 +168,13 @@ fun DaymarkApp(
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 records = records.orEmpty(),
                 now = now,
-                recordEnabled = !saving,
-                onRecordRequest = {
-                    if (!saving) {
+                recordEnabled = records != null && !saving,
+                onRecordRequest = { edit ->
+                    if (!saving && edit.time <= Instant.now()) {
                         saving = true
-                        val timestamp = Instant.now()
                         scope.launch {
                             val record = try {
-                                store.add(timestamp)
+                                store.edit(edit)
                             } catch (_: SQLException) {
                                 null
                             } finally {
@@ -194,7 +193,7 @@ fun DaymarkApp(
                             )
                             if (result == SnackbarResult.ActionPerformed) {
                                 try {
-                                    store.remove(record.id)
+                                    store.undo(record)
                                 } catch (_: SQLException) {
                                     snackbar.currentSnackbarData?.dismiss()
                                     snackbar.showSnackbar(undoFailed)

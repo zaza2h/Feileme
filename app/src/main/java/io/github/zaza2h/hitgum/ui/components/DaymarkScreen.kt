@@ -44,6 +44,7 @@ internal fun DaymarkScreen(
     onBack: (() -> Unit)? = null,
     prominentTitle: Boolean = false,
     itemSpacing: Dp = 24.dp,
+    bottomPadding: Dp = 32.dp,
     content: LazyListScope.() -> Unit
 ) {
     val margin = if (LocalConfiguration.current.screenWidthDp < MediumWindowWidthDp) 16.dp else 24.dp
@@ -90,7 +91,7 @@ internal fun DaymarkScreen(
                     start = margin,
                     top = 8.dp,
                     end = margin,
-                    bottom = 32.dp
+                    bottom = bottomPadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(itemSpacing),
                 content = content

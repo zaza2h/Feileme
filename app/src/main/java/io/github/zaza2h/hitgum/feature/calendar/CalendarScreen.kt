@@ -1,184 +1,545 @@
 package io.github.zaza2h.hitgum.feature.calendar
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import io.github.zaza2h.hitgum.data.RecordType
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import io.github.zaza2h.hitgum.R
+import androidx.compose.ui.unit.sp
 import io.github.zaza2h.hitgum.data.DaymarkRecord
+import io.github.zaza2h.hitgum.R
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.components.SectionHeading
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
+import io.github.zaza2h.hitgum.data.RecordEdit
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.launch
+
+private enum class CalendarLevel { Days, Months, Years }
+
+internal fun YearMonth.page() = (year - 1) * 12 + monthValue - 1
 
 @Composable
 internal fun CalendarScreen(
     modifier: Modifier = Modifier,
     records: List<DaymarkRecord> = emptyList(),
     today: LocalDate = LocalDate.now(),
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    recordEnabled: Boolean = true,
+    clock: Clock = Clock.system(zone),
+    onRecord: (RecordEdit) -> Unit = {}
 ) {
-    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
-    val month = YearMonth.from(today).plusMonths(monthOffset.toLong())
-    val counts = remember(records, zone) { records.groupingBy { it.time.atZone(zone).toLocalDate() }.eachCount() }
-    val yearCount = counts.filterKeys { it.year == month.year }.values.sum()
-
-    DaymarkScreen(stringResource(R.string.nav_calendar), modifier) {
-        item(key = "month", contentType = "calendar") {
-            MonthCalendar(
-                month = month,
-                today = today,
-                counts = counts,
-                onPrevious = { monthOffset-- },
-                onNext = { monthOffset++ },
-                onCurrentMonth = { monthOffset = 0 }
-            )
+    var view by rememberSaveable { mutableStateOf(CalendarView.Month) }
+    var anchor by rememberSaveable { mutableStateOf(today) }
+    val pager = key(view) {
+        rememberPagerState(initialPage = view.pageOf(anchor)) { view.pageCount }
+    }
+    var picked by rememberSaveable(view, pager.currentPage, today) { mutableStateOf<LocalDate?>(null) }
+    val selectedDate = picked ?: today
+    val daily = remember(records, zone) {
+        records.groupBy { it.time.atZone(zone).toLocalDate() }
+            .mapValues { (_, events) -> events.groupingBy { it.type }.eachCount() }
+    }
+    var editing by rememberSaveable(selectedDate, zone) { mutableStateOf<RecordType?>(null) }
+    editing?.let { type ->
+        EditCountDialog(type, selectedDate, today, daily[selectedDate]?.get(type) ?: 0,
+            enabled = recordEnabled, onDismiss = { editing = null }) { delta ->
+            val time = clock.instant().atZone(zone).with(selectedDate).toInstant()
+            editing = null
+            onRecord(RecordEdit(type, time, zone, delta))
         }
-        item(key = "year", contentType = "empty") {
+    }
+    var trendFilter by rememberSaveable { mutableStateOf<RecordType?>(null) }
+    DaymarkScreen(stringResource(R.string.nav_calendar), modifier, itemSpacing = 16.dp) {
+        item(key = "views") {
+            CalendarViewButtons(view) { option ->
+                if (option != view) {
+                    anchor = view.focusDate(pager.currentPage, anchor, today)
+                    view = option
+                }
+            }
+        }
+        if (view != CalendarView.Month) {
+            item(key = view.name) {
+                CalendarTrend(view, pager, today, daily, trendFilter) { trendFilter = it }
+            }
+            return@DaymarkScreen
+        }
+        item(key = "month", contentType = "calendar") {
+            MonthCalendar(pager, YearMonth.from(today).page(), today, daily, selectedDate) {
+                picked = it
+            }
+        }
+        item(key = "dayRecords") {
+            val totals = daily[selectedDate].orEmpty()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading(stringResource(R.string.yearly_records))
-                Text(
-                    if (yearCount == 0) stringResource(R.string.yearly_empty)
-                    else stringResource(R.string.record_count, yearCount),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+                SectionHeading(
+                    if (selectedDate == today) stringResource(R.string.today_records)
+                    else stringResource(R.string.selected_records, selectedDate.year,
+                        selectedDate.monthValue, selectedDate.dayOfMonth)
                 )
+                RecordType.entries.forEach { type ->
+                    DayRecordRow(type, totals[type] ?: 0, recordEnabled) { editing = type }
+                }
             }
         }
     }
 }
 
-// DatePicker selects a date. This grid is a read-only overview of the month.
+@Composable
+internal fun RecordIcon(type: RecordType) {
+    val night = type == RecordType.NOCTURNAL_EMISSION
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(40.dp).background(
+            if (night) colors.tertiaryContainer else colors.primaryContainer, CircleShape
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painterResource(if (night) R.drawable.ic_moon else R.drawable.ic_drop),
+            contentDescription = null,
+            tint = if (night) colors.onTertiaryContainer else colors.onPrimaryContainer
+        )
+    }
+}
+
+@Composable
+internal fun recordLabel(type: RecordType) = stringResource(
+    if (type == RecordType.NOCTURNAL_EMISSION) R.string.nocturnal_emission else R.string.masturbation
+)
+
+@Composable
+private fun DayRecordRow(type: RecordType, count: Int, enabled: Boolean, onEdit: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val label = recordLabel(type)
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)
+            .clickable(enabled = enabled, role = Role.Button,
+                onClickLabel = stringResource(R.string.edit_record_count, label), onClick = onEdit)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RecordIcon(type)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.record_count, count),
+            style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CalendarViewButtons(view: CalendarView, onSelect: (CalendarView) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        CalendarView.entries.forEach { option ->
+            val active = view == option
+            val background by animateColorAsState(
+                if (active) colors.primary else colors.surfaceContainerHigh, label = "View background"
+            )
+            val foreground by animateColorAsState(
+                if (active) colors.onPrimary else colors.onSurface, label = "View label"
+            )
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .background(background)
+                    .selectable(selected = active, role = Role.RadioButton) { onSelect(option) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge, color = foreground)
+            }
+        }
+    }
+}
+
+internal fun monthAt(page: Int) = YearMonth.of(page / 12 + 1, page % 12 + 1)
+
 @Composable
 private fun MonthCalendar(
-    month: YearMonth,
+    pager: PagerState,
+    currentPage: Int,
     today: LocalDate,
-    counts: Map<LocalDate, Int>,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onCurrentMonth: () -> Unit
+    daily: Map<LocalDate, Map<RecordType, Int>>,
+    selectedDate: LocalDate,
+    onSelectDate: (LocalDate) -> Unit
 ) {
     val weekdays = stringArrayResource(R.array.calendar_weekdays)
-    val weeks = remember(month) {
-        val firstDayIndex = month.atDay(1).dayOfWeek.value - 1
-        val weekCount = (firstDayIndex + month.lengthOfMonth() + 6) / 7
-        List(weekCount * 7) { index ->
-            (index - firstDayIndex + 1).takeIf { it in 1..month.lengthOfMonth() }?.let(month::atDay)
-        }.chunked(7)
+    val scope = rememberCoroutineScope()
+    val month = monthAt(pager.currentPage)
+    var level by rememberSaveable { mutableStateOf(CalendarLevel.Days) }
+    var year by rememberSaveable { mutableIntStateOf(month.year) }
+    var decade by rememberSaveable { mutableIntStateOf(month.year / 10 * 10) }
+    BackHandler(enabled = level != CalendarLevel.Days) {
+        level = if (level == CalendarLevel.Years) CalendarLevel.Months else CalendarLevel.Days
     }
-
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.previous_month))
+    fun showMonth(page: Int) {
+        if (level == CalendarLevel.Days) scope.launch { pager.animateScrollToPage(page) }
+        else pager.requestScrollToPage(page)
+        level = CalendarLevel.Days
+    }
+    fun step(direction: Int) {
+        when (level) {
+            CalendarLevel.Days -> showMonth(pager.currentPage + direction)
+            CalendarLevel.Months -> year += direction
+            CalendarLevel.Years -> decade += direction * 10
+        }
+    }
+    val title = when (level) {
+        CalendarLevel.Days -> stringResource(R.string.calendar_year_month, month.year, month.monthValue)
+        CalendarLevel.Months -> stringResource(R.string.calendar_year, year)
+        CalendarLevel.Years -> stringResource(R.string.calendar_decade, maxOf(1, decade), decade + 9)
+    }
+    val position = when (level) {
+        CalendarLevel.Days -> pager.currentPage
+        CalendarLevel.Months -> year - 1
+        CalendarLevel.Years -> decade / 10
+    }
+    val last = when (level) {
+        CalendarLevel.Days -> pager.pageCount - 1
+        CalendarLevel.Months -> 9998
+        CalendarLevel.Years -> 999
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.extraLarge)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stack = maxWidth < 196.dp + 128.dp * LocalDensity.current.fontScale
+            val heading: @Composable () -> Unit = {
+                val titleModifier = if (level == CalendarLevel.Years) {
+                    Modifier
+                } else {
+                    val action = stringResource(if (level == CalendarLevel.Days) R.string.choose_month else R.string.choose_year)
+                    Modifier.clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = action) {
+                            if (level == CalendarLevel.Days) {
+                                year = month.year
+                                level = CalendarLevel.Months
+                            } else {
+                                decade = year / 10 * 10
+                                level = CalendarLevel.Years
+                            }
+                        }
                 }
-                SectionHeading(
-                    stringResource(R.string.calendar_month, month.year, month.monthValue),
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
-                )
-                IconButton(onClick = onNext) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.next_month))
-                }
-            }
-            Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-                weekdays.forEach { day ->
-                    Box(Modifier.weight(1f).heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
-                        Text(day, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    titleModifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
+                    if (level != CalendarLevel.Years) {
+                        val angle by animateFloatAsState(
+                            if (level == CalendarLevel.Months) 180f else 0f,
+                            label = "Calendar title arrow"
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null,
+                            modifier = Modifier.size(20.dp).rotate(angle))
                     }
                 }
             }
-            weeks.forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    week.forEach { date ->
-                        Box(
-                            Modifier.weight(1f).heightIn(min = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (date != null) {
-                                val formatted = stringResource(
-                                    R.string.calendar_date, date.year, date.monthValue,
-                                    date.dayOfMonth, weekdays[date.dayOfWeek.value - 1]
-                                )
-                                val isToday = date == today
-                                val description = if (isToday) {
-                                    stringResource(R.string.calendar_today, formatted)
-                                } else {
-                                    formatted
+            Column(Modifier.heightIn(min = 96.dp), verticalArrangement = Arrangement.Center) {
+                if (stack) heading()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (!stack) heading()
+                    Spacer(Modifier.weight(1f))
+                    if (level != CalendarLevel.Days || pager.currentPage != currentPage || selectedDate != today) {
+                        TextButton(onClick = { onSelectDate(today); showMonth(currentPage) }) { Text(stringResource(R.string.today)) }
+                    }
+                    val previous = when (level) {
+                        CalendarLevel.Days -> R.string.previous_month
+                        CalendarLevel.Months -> R.string.previous_year
+                        CalendarLevel.Years -> R.string.previous_decade
+                    }
+                    val next = when (level) {
+                        CalendarLevel.Days -> R.string.next_month
+                        CalendarLevel.Months -> R.string.next_year
+                        CalendarLevel.Years -> R.string.next_decade
+                    }
+                    IconButton(onClick = { step(-1) }, enabled = position > 0) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(previous))
+                    }
+                    IconButton(onClick = { step(1) }, enabled = position < last) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(next))
+                    }
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
+            val columns = if (maxWidth < 224.dp * density.fontScale) 2 else 4
+            // Reserve the same space for all three levels, including two-column pickers.
+            val gridHeight = with(density) {
+                val line = MaterialTheme.typography.bodyLarge.lineHeight.toDp()
+                val weekday = maxOf(32.dp, MaterialTheme.typography.labelLarge.lineHeight.toDp())
+                val days = weekday + 8.dp + (maxOf(40.dp, line) + 8.dp) * 6
+                val periods = maxOf(56.dp, line + 8.dp) * (16 / columns)
+                maxOf(days, periods)
+            }
+            Crossfade(level, modifier = Modifier.height(gridHeight), label = "Calendar level") { view ->
+                if (view == CalendarLevel.Days) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                            weekdays.forEach { day ->
+                                Box(Modifier.weight(1f).heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
+                                    Text(day, style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                val count = counts[date] ?: 0
-                                val spokenDate = if (count > 0) {
-                                    stringResource(R.string.calendar_record_count, description, count)
-                                } else {
-                                    description
-                                }
-                                Surface(
-                                    modifier = Modifier.clearAndSetSemantics { contentDescription = spokenDate },
-                                    shape = MaterialTheme.shapes.small,
-                                    color = if (isToday) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                                    contentColor = if (isToday) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurface,
-                                    border = if (isToday) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                                        else null
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium)
-                                        if (count > 0) {
-                                            Box(Modifier.size(4.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                                        }
-                                    }
-                                }
+                            }
+                        }
+                        HorizontalPager(
+                            state = pager,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.Top
+                        ) { page ->
+                            MonthGrid(monthAt(page), today, daily, weekdays, selectedDate, onSelectDate)
+                        }
+                    }
+                } else {
+                    PeriodGrid(view, year, decade, month, columns) { target ->
+                        if (view == CalendarLevel.Years) {
+                            year = target.year
+                            level = CalendarLevel.Months
+                        } else showMonth(target.page())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodGrid(
+    level: CalendarLevel,
+    year: Int,
+    decade: Int,
+    month: YearMonth,
+    columns: Int,
+    onSelect: (YearMonth) -> Unit
+) {
+    val years = level == CalendarLevel.Years
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        repeat(16 / columns) { row ->
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                repeat(columns) { column ->
+                    val index = row * columns + column
+                    // Show adjacent periods in muted text, as in the Windows calendar.
+                    val target = if (years) month.withYear(decade - 2 + index)
+                        else YearMonth.of(year, 1).plusMonths(index.toLong())
+                    val adjacent = if (years) target.year !in decade..decade + 9 else target.year != year
+                    val picked = if (years) target.year == year else target == month
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (target.year in 1..9999) {
+                            val label = if (years) target.year.toString()
+                                else stringResource(R.string.calendar_month, target.monthValue)
+                            val spoken = if (years) stringResource(R.string.calendar_year, target.year)
+                                else stringResource(R.string.calendar_year_month, target.year, target.monthValue)
+                            val background = if (picked) colors.primary else Color.Transparent
+                            Box(
+                                Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
+                                    .clip(CircleShape).background(background)
+                                    .clickable(role = Role.Button) { onSelect(target) }
+                                    .semantics { selected = picked; contentDescription = spoken }
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(label, style = MaterialTheme.typography.bodyLarge,
+                                    color = when {
+                                        picked -> colors.onPrimary
+                                        adjacent -> colors.outline
+                                        else -> colors.onSurface
+                                    })
                             }
                         }
                     }
                 }
             }
-            TextButton(
-                onClick = onCurrentMonth,
-                enabled = month != YearMonth.from(today),
-                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.return_to_current_month)) }
+        }
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    month: YearMonth,
+    today: LocalDate,
+    daily: Map<LocalDate, Map<RecordType, Int>>,
+    weekdays: Array<String>,
+    selectedDate: LocalDate,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val offset = month.atDay(1).dayOfWeek.value - 1
+    val gridStart = month.atDay(1).minusDays(offset.toLong())
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        repeat(6) { week ->
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                repeat(7) { weekday ->
+                    val date = gridStart.plusDays((week * 7 + weekday).toLong())
+                    val inMonth = date.month == month.month
+                    val isToday = inMonth && date == today
+                    val chosen = inMonth && date == selectedDate
+                    val events = if (inMonth) daily[date].orEmpty() else emptyMap()
+                    val spoken = if (inMonth) {
+                        val formatted = stringResource(
+                            R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth, weekdays[weekday]
+                        )
+                        val label = if (isToday) stringResource(R.string.calendar_today, formatted) else formatted
+                        var description = label
+                        for (type in RecordType.entries) {
+                            val count = events[type] ?: continue
+                            val name = stringResource(if (type == RecordType.MASTURBATION)
+                                R.string.masturbation else R.string.nocturnal_emission)
+                            description = stringResource(R.string.calendar_record_count, description, name, count)
+                        }
+                        description
+                    } else null
+                    val interactions = remember { MutableInteractionSource() }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().then(
+                            if (spoken == null) Modifier else Modifier.selectable(
+                                selected = chosen, enabled = date <= today, role = Role.Button,
+                                interactionSource = interactions, indication = null,
+                                onClick = { onSelectDate(date) }
+                            )
+                        ).clearAndSetSemantics { if (spoken != null) contentDescription = spoken },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().weight(1f).drawBehind {
+                                val radius = minOf(size.minDimension, 40.dp.toPx()) / 2
+                                if (isToday) {
+                                    val inset = if (chosen) 4.dp.toPx() else 0f
+                                    drawCircle(colors.primary, (radius - inset).coerceAtLeast(0f))
+                                }
+                                if (chosen) {
+                                    val stroke = 2.dp.toPx()
+                                    drawCircle(colors.primary, radius - stroke / 2, style = Stroke(stroke))
+                                }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Keep the full cell tappable, but center feedback on the date only.
+                            Spacer(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .indication(interactions, ripple(bounded = false, radius = 20.dp))
+                            )
+                            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyLarge,
+                                color = when {
+                                    isToday -> colors.onPrimary
+                                    chosen -> colors.primary
+                                    date > today -> colors.outline
+                                    inMonth -> colors.onSurface
+                                    else -> colors.outline
+                                })
+                        }
+                        Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
+                            if (events.isNotEmpty()) RecordMarkers(events)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordMarkers(events: Map<RecordType, Int>) {
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val digits = events.values.sumOf { if (it > 1) it.toString().length else 0 }
+        val iconSize = minOf(14.dp, maxWidth / events.size)
+        val showCounts = with(LocalDensity.current) {
+            12.sp.toDp() <= maxHeight && iconSize * events.size + 7.sp.toDp() * digits <= maxWidth
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (type in RecordType.entries) {
+                val count = events[type] ?: continue
+                val night = type == RecordType.NOCTURNAL_EMISSION
+                val tint = if (night) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                Icon(
+                    painterResource(if (night) R.drawable.ic_moon else R.drawable.ic_drop),
+                    contentDescription = null, modifier = Modifier.size(iconSize), tint = tint
+                )
+                if (count > 1 && showCounts) {
+                    Text(count.toString(), color = tint, style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -188,5 +549,11 @@ private fun MonthCalendar(
     uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun CalendarPreview() {
-    DaymarkTheme(dynamicColor = false) { CalendarScreen() }
+    val today = LocalDate.of(2026, 12, 15)
+    val zone = ZoneId.systemDefault()
+    DaymarkTheme(dynamicColor = false) {
+        CalendarScreen(today = today, zone = zone, records = listOf(0L, 4L, 9L).map {
+            DaymarkRecord(it, today.minusDays(it).atStartOfDay(zone).toInstant())
+        })
+    }
 }

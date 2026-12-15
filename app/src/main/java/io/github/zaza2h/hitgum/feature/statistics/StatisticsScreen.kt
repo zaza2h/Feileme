@@ -79,36 +79,6 @@ internal fun StatisticsScreen(
                 }
             }
         }
-        item(key = "index-timeline", contentType = "breakdown") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading(stringResource(R.string.record_index_timeline))
-                if (bands.isEmpty()) {
-                    Text(
-                        stringResource(R.string.record_index_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column {
-                        bands.forEachIndexed { position, band ->
-                            if (position > 0) HorizontalDivider()
-                            ListItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.record_index_band, band.youngestDays, band.oldestDays))
-                                },
-                                supportingContent = { Text(stringResource(R.string.record_count, band.count)) },
-                                trailingContent = {
-                                    Text(
-                                        stringResource(R.string.record_index_contribution, band.scoreTenths / 10.0),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
         item(key = "recent-summary", contentType = "summary") {
             Column {
                 SectionHeading(stringResource(R.string.recent_summary), Modifier.padding(bottom = 8.dp))

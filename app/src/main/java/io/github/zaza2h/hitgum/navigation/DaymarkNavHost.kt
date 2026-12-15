@@ -12,12 +12,16 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import io.github.zaza2h.hitgum.data.DaymarkRecord
+import io.github.zaza2h.hitgum.data.RecordType
+import io.github.zaza2h.hitgum.data.RecordEdit
+import androidx.compose.runtime.remember
 import io.github.zaza2h.hitgum.feature.calendar.CalendarScreen
 import io.github.zaza2h.hitgum.feature.home.HomeScreen
 import io.github.zaza2h.hitgum.feature.settings.AboutScreen
 import io.github.zaza2h.hitgum.feature.settings.ChangelogScreen
 import io.github.zaza2h.hitgum.feature.settings.SettingsScreen
 import io.github.zaza2h.hitgum.feature.statistics.StatisticsScreen
+import java.time.Instant
 import java.time.ZonedDateTime
 
 private val SecondarySettingsRoutes = setOf(DaymarkRoutes.About, DaymarkRoutes.Changelog)
@@ -32,7 +36,7 @@ internal fun DaymarkNavHost(
     records: List<DaymarkRecord>,
     now: ZonedDateTime,
     recordEnabled: Boolean,
-    onRecordRequest: () -> Unit,
+    onRecordRequest: (RecordEdit) -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit
 ) {
@@ -42,6 +46,9 @@ internal fun DaymarkNavHost(
     val record by rememberUpdatedState(onRecordRequest)
     val changeColors by rememberUpdatedState(onDynamicColorChange)
     val currentRecords by rememberUpdatedState(records)
+    val homeRecords by rememberUpdatedState(remember(records) {
+        records.filter { it.type == RecordType.MASTURBATION }
+    })
     val currentTime by rememberUpdatedState(now)
     val canRecord by rememberUpdatedState(recordEnabled)
 
@@ -75,14 +82,17 @@ internal fun DaymarkNavHost(
         composable(DaymarkTopLevelDestination.Home.route) {
             HomeScreen(
                 fillHours = currentFillHours,
-                records = currentRecords,
+                records = homeRecords,
                 now = currentTime,
                 recordEnabled = canRecord,
-                onRecord = { record() }
+                onRecord = { record(RecordEdit(RecordType.MASTURBATION, Instant.now(), currentTime.zone, 1)) }
             )
         }
         composable(DaymarkTopLevelDestination.Calendar.route) {
-            CalendarScreen(records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone)
+            CalendarScreen(
+                records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone,
+                recordEnabled = canRecord, onRecord = record
+            )
         }
         composable(DaymarkTopLevelDestination.Statistics.route) {
             StatisticsScreen(records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone)
