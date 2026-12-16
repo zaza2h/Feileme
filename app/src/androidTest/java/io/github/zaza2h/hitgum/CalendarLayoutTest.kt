@@ -14,10 +14,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.data.DaymarkRecord
 import io.github.zaza2h.hitgum.data.RecordType
+import io.github.zaza2h.hitgum.data.TimePrecision
 import androidx.compose.runtime.mutableStateListOf
 import io.github.zaza2h.hitgum.feature.calendar.CalendarScreen
 import io.github.zaza2h.hitgum.feature.calendar.EditCountDialog
@@ -40,11 +42,14 @@ class CalendarLayoutTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 DaymarkTheme(dynamicColor = false) {
-                    EditCountDialog(RecordType.MASTURBATION, day, day, 9, true, {}) { saved = it }
+                    val now = day.atTime(13, 0).toInstant(ZoneOffset.UTC)
+                    EditCountDialog(RecordType.MASTURBATION, day, day,
+                        List(9) { DaymarkRecord(it + 1L, now) }, true, {}, ZoneOffset.UTC,
+                        Clock.fixed(now, ZoneOffset.UTC)) { saved = it.size - 9 }
                 }
             }
         }
-        compose.onNodeWithText("今天 · 12月16日").assertIsDisplayed()
+        compose.onNodeWithText("今天（12月16日）").assertIsDisplayed()
         val plus = compose.onNodeWithContentDescription("增加一次")
         val before = plus.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         plus.performClick()
@@ -76,6 +81,39 @@ class CalendarLayoutTest {
         compose.onNodeWithText("保存").performClick()
     }
 
+    @Test fun editTimeAndDiscardTemporaryAdditions() {
+        val day = LocalDate.of(2026, 1, 1)
+        val now = day.atTime(16, 0).toInstant(ZoneOffset.UTC)
+        val record = DaymarkRecord(42, now)
+        var saved = emptyList<DaymarkRecord>()
+        compose.setContent {
+            DaymarkTheme(dynamicColor = false) {
+                EditCountDialog(record.type, day, day, listOf(record), true, {}, ZoneOffset.UTC,
+                    Clock.fixed(now, ZoneOffset.UTC)) { saved = it }
+            }
+        }
+        compose.onNodeWithText("16:00").performClick()
+        compose.onNodeWithText("大概时间").performClick()
+        compose.onNodeWithText("小时").performTextReplacement("19")
+        compose.onNodeWithText("确定").assertIsNotEnabled()
+        compose.onNodeWithText("小时").performTextReplacement("14")
+        compose.onNodeWithText("确定").performClick()
+        compose.onNodeWithText("14 点左右").assertIsDisplayed()
+        compose.onNodeWithContentDescription("增加一次").performClick()
+        compose.onNodeWithText("时间未知").performClick()
+        compose.onNodeWithText("模糊时段").performClick()
+        compose.onNodeWithText("下午", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("确定").performClick()
+        compose.onNodeWithText("下午").assertIsDisplayed()
+        compose.onNodeWithContentDescription("减少一次").performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            assertEquals(42L, saved.single().id)
+            assertEquals(TimePrecision.HOUR, saved.single().precision)
+            assertEquals(14, saved.single().local(ZoneOffset.UTC).hour)
+        }
+    }
+
     @Test
     fun addBothTypesForTodayWhileViewingLastYear() {
         val today = LocalDate.of(2026, 1, 1)
@@ -84,7 +122,7 @@ class CalendarLayoutTest {
         compose.setContent {
             DaymarkTheme(dynamicColor = false) {
                 CalendarScreen(records = records.toList(), today = today, zone = ZoneOffset.UTC,
-                    onRecord = { records.add(DaymarkRecord(records.size + 1L, it.time, it.type)) })
+                    onRecord = { records.add(it.changes!!.added.single().copy(id = records.size + 1L)) })
             }
         }
         compose.onNodeWithContentDescription("上个月").performClick()
@@ -110,8 +148,9 @@ class CalendarLayoutTest {
                 CalendarScreen(records = records.toList(), today = today, zone = zone,
                     clock = Clock.fixed(today.atTime(12, 30).toInstant(zone), zone),
                     onRecord = { edit ->
-                        if (edit.delta < 0) repeat(-edit.delta) { records.removeAt(records.lastIndex) }
-                        else repeat(edit.delta) { records.add(DaymarkRecord(records.size + 1L, edit.time, edit.type)) }
+                        val change = requireNotNull(edit.changes)
+                        records.removeAll(change.removed)
+                        change.added.forEach { records.add(it.copy(id = records.size + 1L)) }
                     })
             }
         }
@@ -122,8 +161,9 @@ class CalendarLayoutTest {
         addOne("遗精")
         compose.onNodeWithText("1 次").assertIsDisplayed()
         compose.runOnIdle {
-            val expected = today.minusDays(1).atTime(12, 30).toInstant(zone)
-            assertEquals(DaymarkRecord(1, expected, RecordType.NOCTURNAL_EMISSION), records.single())
+            assertEquals(today.minusDays(1), records.single().local(zone).toLocalDate())
+            assertEquals(TimePrecision.UNKNOWN, records.single().precision)
+            assertEquals(RecordType.NOCTURNAL_EMISSION, records.single().type)
         }
         compose.onNodeWithText("遗精").performClick()
         compose.onNodeWithText("修改遗精次数").assertIsDisplayed()
@@ -150,7 +190,8 @@ class CalendarLayoutTest {
         addOne("打胶")
         compose.runOnIdle {
             assertEquals(2, records.size)
-            assertEquals(today.atTime(12, 30).toInstant(zone), records.last().time)
+            assertEquals(TimePrecision.UNKNOWN, records.last().precision)
+            assertEquals(today, records.last().local(zone).toLocalDate())
         }
     }
 

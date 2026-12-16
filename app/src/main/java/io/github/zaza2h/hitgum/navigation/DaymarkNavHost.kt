@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,6 +37,7 @@ internal fun DaymarkNavHost(
     records: List<DaymarkRecord>,
     now: ZonedDateTime,
     recordEnabled: Boolean,
+    snackbar: SnackbarHostState,
     onRecordRequest: (RecordEdit) -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit
@@ -95,7 +97,10 @@ internal fun DaymarkNavHost(
             )
         }
         composable(DaymarkTopLevelDestination.Statistics.route) {
-            StatisticsScreen(records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone)
+            StatisticsScreen(
+                records = currentRecords, today = currentTime.toLocalDate(),
+                zone = currentTime.zone, snackbar = snackbar
+            )
         }
         composable(DaymarkTopLevelDestination.Settings.route) {
             SettingsScreen(

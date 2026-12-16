@@ -1,204 +1,385 @@
 package io.github.zaza2h.hitgum.feature.statistics
 
-import android.content.res.Configuration
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.R
+import android.content.res.Configuration
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.tooling.preview.Preview
 import io.github.zaza2h.hitgum.data.DaymarkRecord
-import io.github.zaza2h.hitgum.data.recordIndexBands
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
-import io.github.zaza2h.hitgum.ui.components.SectionHeading
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-private val TrendRanges = listOf(R.string.last_seven_days, R.string.last_thirty_days, R.string.last_twelve_months)
-private val DistributionOptions = listOf(R.string.weekday_distribution, R.string.hour_distribution)
+private val ranges = listOf(R.string.last_seven_days, R.string.last_thirty_days, R.string.last_twelve_months)
+private val distributions = listOf(R.string.weekday_distribution, R.string.hour_distribution)
 
 @Composable
 internal fun StatisticsScreen(
     modifier: Modifier = Modifier,
     records: List<DaymarkRecord> = emptyList(),
     today: LocalDate = LocalDate.now(),
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
-    var selectedRange by rememberSaveable { mutableIntStateOf(0) }
-    var selectedDistribution by rememberSaveable { mutableIntStateOf(0) }
-    val times = remember(records, zone) { records.map { it.time.atZone(zone) } }
-    val dates = remember(times) { times.map { it.toLocalDate() } }
-    val bands = remember(dates, today) { recordIndexBands(dates, today) }
-    val index = bands.sumOf { it.scoreTenths } / 10.0
-    val weekCount = dates.count { it in today.minusDays(6)..today }
-    val trendStart = when (selectedRange) {
-        0 -> today.minusDays(6)
-        1 -> today.minusDays(29)
-        else -> today.minusMonths(12).plusDays(1)
-    }
-    val trendCount = dates.count { it in trendStart..today }
-
-    DaymarkScreen(stringResource(R.string.nav_statistics), modifier) {
-        item(key = "record-index", contentType = "summary") {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
+    val data = remember(records, today, zone) { Statistics(records, today, zone) }
+    var range by rememberSaveable { mutableIntStateOf(0) }
+    var distribution by rememberSaveable { mutableIntStateOf(0) }
+    DaymarkScreen(stringResource(R.string.nav_statistics), modifier, itemSpacing = 28.dp) {
+        item("index") { ScoreCard(data) }
+        item("trend") {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeading(stringResource(R.string.record_index))
-                    Text(stringResource(R.string.record_index_value, index), style = MaterialTheme.typography.displaySmall)
-                    Text(
-                        stringResource(R.string.record_index_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        item(key = "recent-summary", contentType = "summary") {
-            Column {
-                SectionHeading(stringResource(R.string.recent_summary), Modifier.padding(bottom = 8.dp))
-                SummaryRow(stringResource(R.string.today), dates.count { it == today })
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.last_seven_days), weekCount)
-            }
-        }
-        item(key = "totals", contentType = "summary") {
-            Column {
-                SectionHeading(stringResource(R.string.all_time), Modifier.padding(bottom = 8.dp))
-                SummaryRow(stringResource(R.string.total_records), records.size)
-                HorizontalDivider()
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.total_experience)) },
-                    trailingContent = { Text("0", style = MaterialTheme.typography.titleMedium) }
-                )
-            }
-        }
-        item(key = "trend", contentType = "breakdown") {
-            StatisticsSection(
-                title = stringResource(R.string.record_trend),
-                options = TrendRanges,
-                selected = selectedRange,
-                onSelect = { selectedRange = it },
-                message = if (trendCount == 0) {
-                    stringResource(R.string.trend_empty, stringResource(TrendRanges[selectedRange]))
-                } else {
-                    stringResource(R.string.record_count, trendCount)
-                }
-            )
-        }
-        item(key = "distribution", contentType = "breakdown") {
-            StatisticsSection(
-                title = stringResource(R.string.record_distribution),
-                options = DistributionOptions,
-                selected = selectedDistribution,
-                onSelect = { selectedDistribution = it },
-                message = if (times.isEmpty()) {
-                    stringResource(if (selectedDistribution == 0) R.string.weekday_empty else R.string.hour_empty)
-                } else {
-                    val weekdays = stringArrayResource(R.array.calendar_weekdays)
-                    val counts = if (selectedDistribution == 0) {
-                        times.groupingBy { it.dayOfWeek.value - 1 }.eachCount()
-                    } else {
-                        times.groupingBy { it.hour }.eachCount()
+                    StatsHeading(stringResource(R.string.record_trend))
+                    Choices(ranges, range) { range = it }
+                    Crossfade(range, label = "trend") { selected ->
+                        val trend = remember(data, selected) { data.trend(selected) }
+                        val monthly = selected == 2
+                        val diff = trend.total - trend.previous
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.record_count, trend.total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Medium)
+                            val change = when {
+                                diff > 0 -> stringResource(R.string.stats_more, diff)
+                                diff < 0 -> stringResource(R.string.stats_less, -diff)
+                                else -> stringResource(R.string.stats_equal)
+                            }
+                            Caption(
+                                if (monthly) stringResource(R.string.stats_year_previous, trend.previous, change)
+                                else stringResource(R.string.stats_previous, trend.counts.size, trend.previous, change)
+                            )
+                            if (trend.total == 0) {
+                                Caption(stringResource(R.string.trend_empty, stringResource(ranges[selected])))
+                            } else {
+                                val labels = remember(trend) {
+                                    val fmt = DateTimeFormatter.ofPattern(if (monthly) "yyyy年M月" else "M月d日")
+                                    trend.counts.indices.map {
+                                        fmt.format(if (monthly) trend.start.plusMonths(it.toLong()) else trend.start.plusDays(it.toLong()))
+                                    }
+                                }
+                                Bars(trend.counts, labels)
+                            }
+                        }
                     }
-                    counts.toSortedMap().map { (key, count) ->
-                        stringResource(
-                            if (selectedDistribution == 0) R.string.weekday_count else R.string.hour_count,
-                            if (selectedDistribution == 0) weekdays[key] else key,
-                            count
-                        )
-                    }.joinToString("\n")
                 }
-            )
+            }
+        }
+        item("gaps") { GapSection(data) }
+        item("distribution") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatsHeading(stringResource(R.string.record_distribution))
+                Choices(distributions, distribution) { distribution = it }
+                Crossfade(distribution, label = "distribution") { selected ->
+                    when {
+                        data.total == 0 -> Caption(stringResource(if (selected == 0) R.string.weekday_empty else R.string.hour_empty))
+                        selected == 0 -> WeekBars(data.weekdays)
+                        else -> Column {
+                            if (data.excluded > 0) Caption(stringResource(R.string.entry_excluded, data.excluded))
+                            if (data.excluded < data.total) {
+                                Bars(data.hours, List(24) { stringResource(R.string.stats_hour, it) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item("year") {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Box(Modifier.fillMaxWidth().padding(16.dp)) { YearMap(data, snackbar) }
+            }
+        }
+        item("totals") { LifetimeSection(data) }
+    }
+}
+
+@Composable
+internal fun StatsHeading(label: String, modifier: Modifier = Modifier) {
+    Text(label, modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun GapSection(data: Statistics) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatsHeading(stringResource(R.string.stats_gaps), Modifier.weight(1f))
+            if (data.mean != null) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.stats_collapse else R.string.stats_show_all))
+                    ExpandIcon(expanded)
+                }
+            }
+        }
+        if (data.mean == null) {
+            Caption(stringResource(R.string.stats_gap_empty))
+        } else {
+            val average = duration(data.mean)
+            val median = duration(data.median)
+            val title = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+            val measurer = rememberTextMeasurer()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val spacing = 12.dp
+                val density = LocalDensity.current
+                val available = with(density) {
+                    (constraints.maxWidth - spacing.roundToPx()) / 2 - 2 * gapPadding.roundToPx()
+                }
+                val sharedStyle = if (maxWidth / density.fontScale < 310.dp) null else {
+                    listOf(title, title.copy(fontSize = 20.sp), title.copy(fontSize = 18.sp))
+                        .firstOrNull { style ->
+                            maxOf(measurer.measure(average, style).size.width,
+                                measurer.measure(median, style).size.width) <= available
+                        }
+                }
+                if (sharedStyle == null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GapMetric(R.string.stats_average, average, title, Modifier.fillMaxWidth())
+                        GapMetric(R.string.stats_median, median, title, Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                        GapMetric(R.string.stats_average, average, sharedStyle, Modifier.weight(1f))
+                        GapMetric(R.string.stats_median, median, sharedStyle, Modifier.weight(1f))
+                    }
+                }
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    Metric(R.string.stats_max, duration(data.longest))
+                    Metric(R.string.stats_min, duration(data.shortest))
+                    Metric(R.string.stats_latest, duration(data.latest))
+                    Caption(stringResource(R.string.stats_gap_note))
+                }
+            }
+        }
+    }
+}
+
+private val gapPadding = 16.dp
+
+@Composable
+private fun GapMetric(label: Int, value: String, style: TextStyle, modifier: Modifier) {
+    Surface(modifier.semantics(mergeDescendants = true) {}, shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(gapPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Caption(stringResource(label))
+            Text(value, style = style)
         }
     }
 }
 
 @Composable
-private fun SummaryRow(label: String, count: Int) {
-    ListItem(
-        headlineContent = { Text(label) },
-        trailingContent = {
-            Text(stringResource(R.string.record_count, count), style = MaterialTheme.typography.titleMedium)
-        }
-    )
+private fun ExpandIcon(expanded: Boolean) {
+    Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
 }
 
-// FlowRow lets filters wrap at large font scales on the project's Compose BOM.
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatisticsSection(
-    title: String,
-    options: List<Int>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    message: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeading(title)
-        FlowRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun LifetimeSection(data: Statistics) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val visibility = remember { MutableTransitionState(expanded) }
+    visibility.targetState = expanded
+    val requester = remember { BringIntoViewRequester() }
+    var revealDetails by remember { mutableStateOf(false) }
+    LaunchedEffect(visibility.currentState) {
+        if (visibility.currentState && revealDetails) {
+            requester.bringIntoView()
+            revealDetails = false
+        }
+    }
+    val state = stringResource(if (expanded) R.string.changelog_expanded else R.string.changelog_collapsed)
+    Column(Modifier.bringIntoViewRequester(requester)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .clickable(role = Role.Button) {
+                    expanded = !expanded
+                    revealDetails = expanded
+                }
+                .semantics { stateDescription = state },
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            options.forEachIndexed { index, label ->
-                val isSelected = index == selected
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    label = { Text(stringResource(label)) },
-                    leadingIcon = if (isSelected) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null) }
-                    } else {
-                        null
-                    }
-                )
+            StatsHeading(stringResource(R.string.all_time), Modifier.weight(1f))
+            ExpandIcon(expanded)
+        }
+        AnimatedVisibility(visibleState = visibility) {
+            Column {
+                Metric(R.string.stats_days, stringResource(R.string.stats_day_count, data.days.size))
+                Metric(R.string.stats_first, data.first?.toString() ?: "—")
             }
         }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Text(
-                text = message,
-                modifier = Modifier.padding(24.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
-            )
+    }
+}
+
+@Composable
+private fun ScoreCard(data: Statistics) {
+    var dialog by rememberSaveable { mutableIntStateOf(0) }
+    val scores = data.scores
+    val delta = scores.last() - scores[scores.lastIndex - 1]
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val score = stringResource(R.string.record_index_value, scores.last() / 10.0)
+    val comparison = when {
+        data.historyDays == 0 -> stringResource(R.string.stats_empty)
+        delta == 0 -> stringResource(R.string.stats_same)
+        else -> stringResource(R.string.stats_delta, delta / 10.0)
+    }
+    val history = stringResource(R.string.stats_history)
+    Surface(shape = MaterialTheme.shapes.extraLarge,
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.clickable(onClickLabel = history) { dialog = 1 }
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.record_index), Modifier.weight(1f).semantics { heading() },
+                        style = type.titleMedium)
+                    IconButton(onClick = { dialog = 2 }) {
+                        Icon(Icons.Rounded.Info, stringResource(R.string.stats_index_info), Modifier.size(20.dp))
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stacked = maxWidth / LocalDensity.current.fontScale < 245.dp || score.length > 6
+                    if (stacked) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(score, style = type.displaySmall)
+                            Text(comparison, style = type.bodyMedium)
+                            ScoreLine(scores, Modifier.fillMaxWidth().height(60.dp))
+                            Text(stringResource(R.string.stats_recent_score), style = type.labelMedium)
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(score, style = if (score.length > 5) type.displaySmall else type.displayMedium,
+                                    fontWeight = FontWeight.Medium)
+                                Text(comparison, style = type.bodyMedium)
+                            }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ScoreLine(scores, Modifier.fillMaxWidth().height(56.dp))
+                                Text(stringResource(R.string.stats_recent_score), style = type.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.onPrimaryContainer.copy(alpha = .18f))
+            Overview(data)
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.onPrimaryContainer.copy(alpha = .18f))
+            RealmRow(data.progression) { dialog = 3 }
         }
+    }
+    if (dialog == 3) {
+        RealmDialog(data.progression) { dialog = 0 }
+    } else if (dialog != 0) {
+        val info = dialog == 2
+        AlertDialog(onDismissRequest = { dialog = 0 },
+            title = { Text(stringResource(if (info) R.string.stats_index_info else R.string.stats_history)) },
+            text = {
+                when {
+                    info -> Text(stringResource(R.string.record_index_description) + "\n\n" + stringResource(R.string.stats_index_scope))
+                    data.historyDays == 0 -> Text(stringResource(R.string.stats_empty))
+                    else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(data.historyDays) { offset ->
+                            ValueRow(data.today.minusDays(offset.toLong()).toString(),
+                                stringResource(R.string.record_index_value, data.indexAt(offset) / 10.0))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = 0 }) { Text(stringResource(R.string.stats_done)) } })
+    }
+}
+
+@Composable
+private fun Overview(data: Statistics) {
+    val values = listOf(R.string.current_week to data.week, R.string.stats_month to data.month,
+        R.string.total_records to data.total)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+        if (maxWidth / LocalDensity.current.fontScale < 250.dp || data.total >= 100000) {
+            Column { values.forEach { (label, count) -> Metric(label, stringResource(R.string.record_count, count)) } }
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                values.forEach { (label, count) ->
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.record_count, count), style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choices(labels: List<Int>, selected: Int, select: (Int) -> Unit) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(selected == index, { select(index) }, { Text(stringResource(label)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                leadingIcon = if (selected == index) { { Icon(Icons.Rounded.Check, null) } } else null)
+        }
+    }
+}
+
+@Composable
+internal fun Caption(value: String) {
+    Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun Metric(label: Int, value: String) = ValueRow(stringResource(label), value)
+
+@Composable
+internal fun ValueRow(label: String, value: String) {
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun duration(gap: Duration?): String {
+    val minutes = gap?.toMinutes() ?: return "—"
+    return when {
+        minutes >= 1440 -> stringResource(R.string.record_duration_days, minutes / 1440, minutes / 60 % 24)
+        minutes >= 60 -> stringResource(R.string.record_duration_hours, minutes / 60, minutes % 60)
+        minutes > 0 -> stringResource(R.string.record_duration_minutes, minutes)
+        else -> stringResource(R.string.record_under_minute)
     }
 }
 
 @Preview(name = "统计", widthDp = 360, heightDp = 800, showBackground = true)
-@Preview(name = "统计 · 深色大字号", widthDp = 360, heightDp = 800, fontScale = 2f,
+@Preview(name = "统计（深色大字号）", widthDp = 360, heightDp = 800, fontScale = 2f,
     uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun StatisticsPreview() {
-    DaymarkTheme(dynamicColor = false) { StatisticsScreen() }
+    val today = LocalDate.now()
+    DaymarkTheme(dynamicColor = false) {
+        StatisticsScreen(records = List(32) {
+            DaymarkRecord(it.toLong(), today.minusDays((it * it / 3).toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant())
+        })
+    }
 }

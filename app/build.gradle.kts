@@ -37,8 +37,8 @@ android {
         applicationId = "io.github.zaza2h.hitgum"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "Alpha 0.6"
+        versionCode = 7
+        versionName = "Alpha 0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

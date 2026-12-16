@@ -33,7 +33,7 @@ import java.time.ZoneId
 @Composable
 internal fun IndexTimeline(records: List<DaymarkRecord>, today: LocalDate, zone: ZoneId) {
     val bands = remember(records, today, zone) {
-        recordIndexBands(records.map { it.time.atZone(zone).toLocalDate() }, today)
+        recordIndexBands(records.map { it.local(zone).toLocalDate() }, today)
     }
     val colors = MaterialTheme.colorScheme
     val scroll = rememberScrollState()

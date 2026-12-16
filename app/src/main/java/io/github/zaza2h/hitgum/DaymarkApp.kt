@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -131,14 +133,23 @@ fun DaymarkApp(
             ),
             snackbarHost = {
                 SnackbarHost(snackbar) { data ->
-                    if (data.visuals.actionLabel == null) {
-                        Snackbar(snackbarData = data)
+                    val colors = MaterialTheme.colorScheme
+                    val width = Modifier.widthIn(max = 240.dp)
+                    val shape = MaterialTheme.shapes.extraLarge
+                    if (data.visuals.actionLabel == null && !data.visuals.withDismissAction) {
+                        Snackbar(
+                            modifier = width.padding(12.dp),
+                            shape = shape,
+                            containerColor = colors.surfaceContainer,
+                            contentColor = colors.onSurface
+                        ) {
+                            Text(data.visuals.message, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                        }
                     } else {
-                        val colors = MaterialTheme.colorScheme
                         Snackbar(
                             snackbarData = data,
-                            modifier = Modifier.widthIn(max = 240.dp),
-                            shape = MaterialTheme.shapes.extraLarge,
+                            modifier = width,
+                            shape = shape,
                             containerColor = colors.surfaceContainer,
                             contentColor = colors.onSurface,
                             actionColor = colors.primary
@@ -169,6 +180,7 @@ fun DaymarkApp(
                 records = records.orEmpty(),
                 now = now,
                 recordEnabled = records != null && !saving,
+                snackbar = snackbar,
                 onRecordRequest = { edit ->
                     if (!saving && edit.time <= Instant.now()) {
                         saving = true

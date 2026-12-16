@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.data.DaymarkRecord
+import io.github.zaza2h.hitgum.data.completedGaps
 import io.github.zaza2h.hitgum.R
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
@@ -64,7 +65,8 @@ internal fun HomeScreen(
     fillHours: Int = DefaultFillHours,
     recordEnabled: Boolean = true
 ) {
-    val last = records.lastOrNull()
+    val last = remember(records) { records.maxByOrNull { it.latestPossible }?.takeIf { it.exact } }
+    val uncertain = last == null && records.isNotEmpty()
     val elapsed = last?.let { Duration.between(it.time, now.toInstant()).coerceAtLeast(Duration.ZERO) }
     val completed = remember(records) { longestCompletedGap(records) }
     val longest = maxOf(completed ?: Duration.ZERO, elapsed ?: Duration.ZERO)
@@ -98,7 +100,7 @@ internal fun HomeScreen(
                         }
                     }
                     Text(
-                        stringResource(R.string.water_percent, (fill * 100).toInt()),
+                        if (uncertain) "—" else stringResource(R.string.water_percent, (fill * 100).toInt()),
                         style = lerp(MaterialTheme.typography.displayLarge, MaterialTheme.typography.titleLarge, progress),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -109,8 +111,9 @@ internal fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val currentText = elapsed?.let { durationLabel(it) } ?: stringResource(R.string.no_records)
-                        val bestText = if (last == null) "—" else durationLabel(longest, historical = true)
+                        val currentText = elapsed?.let { durationLabel(it) }
+                            ?: stringResource(if (uncertain) R.string.entry_uncertain else R.string.no_records)
+                        val bestText = if (elapsed == null && completed == null) "—" else durationLabel(longest, historical = true)
                         val fontScale = LocalConfiguration.current.fontScale
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp),
                             contentAlignment = Alignment.Center) {
@@ -214,7 +217,7 @@ private fun GapReading(value: String, modifier: Modifier = Modifier, best: Boole
 }
 
 internal fun longestCompletedGap(records: List<DaymarkRecord>): Duration? =
-    (1 until records.size).maxOfOrNull { Duration.between(records[it - 1].time, records[it].time) }
+    completedGaps(records).maxOrNull()
 
 @Composable
 private fun durationLabel(duration: Duration, historical: Boolean = false): String {

@@ -77,6 +77,7 @@ import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.components.SectionHeading
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
 import io.github.zaza2h.hitgum.data.RecordEdit
+import io.github.zaza2h.hitgum.data.RecordChange
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -105,16 +106,20 @@ internal fun CalendarScreen(
     var picked by rememberSaveable(view, pager.currentPage, today) { mutableStateOf<LocalDate?>(null) }
     val selectedDate = picked ?: today
     val daily = remember(records, zone) {
-        records.groupBy { it.time.atZone(zone).toLocalDate() }
+        records.groupBy { it.local(zone).toLocalDate() }
             .mapValues { (_, events) -> events.groupingBy { it.type }.eachCount() }
     }
     var editing by rememberSaveable(selectedDate, zone) { mutableStateOf<RecordType?>(null) }
     editing?.let { type ->
-        EditCountDialog(type, selectedDate, today, daily[selectedDate]?.get(type) ?: 0,
-            enabled = recordEnabled, onDismiss = { editing = null }) { delta ->
-            val time = clock.instant().atZone(zone).with(selectedDate).toInstant()
+        val original = remember(records, type, selectedDate, zone) {
+            records.filter { it.type == type && it.local(zone).toLocalDate() == selectedDate }
+        }
+        EditCountDialog(type, selectedDate, today, original,
+            enabled = recordEnabled, onDismiss = { editing = null }, zone = zone, clock = clock) { entries ->
+            val changes = RecordChange(entries - original.toSet(), original - entries.toSet())
             editing = null
-            onRecord(RecordEdit(type, time, zone, delta))
+            onRecord(RecordEdit(type, selectedDate.atStartOfDay(zone).toInstant(), zone,
+                entries.size - original.size, changes))
         }
     }
     var trendFilter by rememberSaveable { mutableStateOf<RecordType?>(null) }

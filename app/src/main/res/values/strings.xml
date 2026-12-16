@@ -87,12 +87,12 @@
     <string name="calendar_record_count">%1$s，%2$s %3$d 次</string>
     <string name="weekday_count">周%1$s · %2$d 次</string>
     <string name="hour_count">%1$02d:00 · %2$d 次</string>
-    <string name="record_index">记录指数</string>
+    <string name="record_index">打胶指数</string>
     <string name="record_index_value">%1$.1f</string>
-    <string name="record_index_description">每条记录从 3 分开始计入，每过 10 个自然日减 0.3 分，满 100 天归零。</string>
-    <string name="expand_timeline">展开指数时间轴</string>
-    <string name="collapse_timeline">收起指数时间轴</string>
-    <string name="record_index_timeline">指数时间轴</string>
+    <string name="record_index_description">每条记录计 3 分，每过 10 天扣减 0.3 分，满 100 天后不再计入。\n\n所有记录的剩余分数相加，即为当前指数。</string>
+    <string name="expand_timeline">展开打胶时间轴</string>
+    <string name="collapse_timeline">收起打胶时间轴</string>
+    <string name="record_index_timeline">打胶时间轴</string>
     <string name="record_index_empty">近 100 天暂无记录</string>
     <string name="record_index_band">距今 %1$d–%2$d 天</string>
     <string name="record_index_contribution">+%1$.1f</string>
@@ -112,7 +112,7 @@
     <string name="decrease_record">减少一次</string>
     <string name="increase_record">增加一次</string>
     <string name="record_save">保存</string>
-    <string name="edit_date_today">今天 · %1$d月%2$d日</string>
+    <string name="edit_date_today">今天（%1$d月%2$d日）</string>
     <string name="edit_date_other">%1$d年%2$d月%3$d日</string>
     <string name="record_unit">次</string>
     <string name="record_decrease_hint">将减少 %1$d 次</string>
