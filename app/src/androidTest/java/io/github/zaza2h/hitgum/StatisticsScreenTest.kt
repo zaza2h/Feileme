@@ -1,0 +1,151 @@
+package io.github.zaza2h.hitgum
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import io.github.zaza2h.hitgum.data.DaymarkRecord
+import io.github.zaza2h.hitgum.feature.statistics.StatisticsScreen
+import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Rule
+import org.junit.Test
+
+class StatisticsScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun emptyScreenWithLargeText() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                DaymarkTheme(dynamicColor = false) { StatisticsScreen() }
+            }
+        }
+        compose.onNodeWithContentDescription("指数计算规则").performClick()
+        compose.onNodeWithText("关闭").performClick()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("需要两条相邻且时间准确的记录才能计算间隔"))
+        list.performScrollToNode(hasText("按日查看"))
+        compose.onNodeWithText("按日查看").assertIsNotEnabled()
+    }
+
+    @Test fun mixedIntervalsFitOnOneLineAt360Dp() {
+        val day = LocalDate.of(2026, 1, 15)
+        val end = day.atStartOfDay().toInstant(ZoneOffset.UTC)
+        val records = listOf(0L, 60L, 60L + 22 * 60 + 58, 3L * (3 * 24 + 15) * 60).map {
+            DaymarkRecord(it, end.minusSeconds(it * 60))
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+                DaymarkTheme(dynamicColor = false) {
+                    StatisticsScreen(Modifier.width(360.dp), records, day, ZoneOffset.UTC)
+                }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("平均间隔"))
+        val mean = compose.onNodeWithText("平均间隔").fetchSemanticsNode().boundsInRoot
+        val median = compose.onNodeWithText("中位间隔").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(mean.top, median.top, 1f)
+        org.junit.Assert.assertEquals(mean.bottom, median.bottom, 1f)
+        for (value in listOf("3 天 15 小时", "22 小时 58 分")) {
+            compose.onNodeWithText(value, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                    val results = mutableListOf<TextLayoutResult>()
+                    getLayout(results)
+                    val layout = results.single()
+                    org.junit.Assert.assertEquals(1, layout.lineCount)
+                    org.junit.Assert.assertEquals(value.length, layout.getLineEnd(0, visibleEnd = true))
+                    org.junit.Assert.assertTrue("$value: ${layout.getLineRight(0)} / ${layout.size.width}",
+                        layout.getLineRight(0) <= layout.size.width + 1f)
+                    org.junit.Assert.assertTrue(layout.getLineBottom(0) <= layout.size.height + 1f)
+                }
+        }
+    }
+
+    @Test fun largeTextStacksIntervalMetrics() {
+        val day = LocalDate.of(2026, 1, 2)
+        val records = listOf(0L, 1L).map {
+            DaymarkRecord(it, day.minusDays(it).atStartOfDay().toInstant(ZoneOffset.UTC))
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                DaymarkTheme(dynamicColor = false) {
+                    StatisticsScreen(records = records, today = day, zone = ZoneOffset.UTC)
+                }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("平均间隔"))
+        val mean = compose.onNodeWithText("平均间隔").fetchSemanticsNode().boundsInRoot
+        val median = compose.onNodeWithText("中位间隔").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(median.top >= mean.bottom)
+    }
+
+    @Test fun exploreHistoryTrendsAndAnnualDetails() {
+        val day = LocalDate.of(2026, 1, 2)
+        val records = listOf(0L, 1L, 4L).map {
+            DaymarkRecord(it, day.minusDays(it).atStartOfDay().toInstant(ZoneOffset.UTC))
+        }
+        compose.setContent {
+            DaymarkTheme(dynamicColor = false) {
+                val snackbar = remember { SnackbarHostState() }
+                Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+                    StatisticsScreen(Modifier.padding(padding), records, day, ZoneOffset.UTC, snackbar)
+                }
+            }
+        }
+        compose.onNodeWithText("一段撸之气").performClick()
+        compose.onNodeWithText("8 / 30 EXP").assertIsDisplayed()
+        compose.onNodeWithText("累计 38 EXP").assertIsDisplayed()
+        compose.onNodeWithText("经验规则").performClick()
+        compose.onNodeWithText("30 EXP").assertIsDisplayed()
+        compose.onNodeWithText("8 EXP").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("打胶指数").performClick()
+        compose.onNodeWithText("指数历史").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        fun tap(text: String) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
+            compose.onNodeWithText(text).performScrollTo().performClick()
+        }
+        tap("近 30 天")
+        compose.onNodeWithText("前 30 天有 0 次，最近 30 天多了 3 次").assertExists()
+        compose.onNodeWithText("1月2日　1 次").assertExists()
+        tap("查看全部")
+        compose.onNodeWithText("最长间隔").performScrollTo().assertIsDisplayed()
+        tap("收起")
+        compose.onNodeWithText("最长间隔").assertDoesNotExist()
+        tap("时段分布")
+        compose.onNodeWithText("00:00–00:59　3 次").assertExists()
+        tap("按日查看")
+        compose.onNodeWithText("2026-01-02").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithContentDescription("上一年").performScrollTo().performClick()
+        compose.onNodeWithText("2025 年之前暂无记录").assertDoesNotExist()
+        compose.onNodeWithContentDescription("上一年").performClick()
+        compose.onNodeWithText("2025 年之前暂无记录").assertIsDisplayed()
+        compose.onNodeWithContentDescription("上一年").performClick()
+        compose.mainClock.advanceTimeBy(5000)
+        compose.onNodeWithText("2025 年之前暂无记录").assertDoesNotExist()
+        tap("按日查看")
+        compose.onNode(hasText("2025-12-29") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNodeWithText("2026-01-02").assertDoesNotExist()
+        compose.onNodeWithText("关闭").performClick()
+        tap("累计概览")
+        compose.onNodeWithText("首次记录").assertIsDisplayed()
+        tap("累计概览")
+        compose.onNodeWithText("首次记录").assertDoesNotExist()
+    }
+}

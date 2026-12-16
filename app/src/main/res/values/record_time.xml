@@ -1,0 +1,34 @@
+<resources>
+    <string name="entry_time">记录时间</string>
+    <string name="entry_changed">将修改记录时间</string>
+    <string name="entry_number">第 %1$d 次</string>
+    <string name="entry_exact">准确时间</string>
+    <string name="entry_hour">大概时间</string>
+    <string name="entry_period">模糊时段</string>
+    <string name="entry_unknown">时间未知</string>
+    <string name="entry_approx">%1$d 点左右</string>
+    <string name="entry_time_title">第 %1$d 次的时间</string>
+    <string name="entry_time_confirm">确定</string>
+    <string name="entry_hour_label">小时</string>
+    <string name="entry_minute_label">分钟</string>
+    <string name="entry_invalid">请输入有效的 24 小时时间</string>
+    <string name="entry_future">请选择已发生的时间</string>
+    <string name="entry_unknown_help">只保存日期，不计入小时分布和精确间隔。</string>
+    <string name="entry_hour_help">只计入对应小时，不计算精确间隔。</string>
+    <string name="entry_period_help">仅保留所选时段，不计入小时分布和精确间隔。</string>
+    <string name="entry_empty">点击加号添加记录</string>
+    <string name="entry_uncertain">时间不确定</string>
+    <string name="entry_excluded">有 %1$d 次未记到小时，未计入时段分布</string>
+    <string-array name="entry_periods">
+        <item>凌晨</item>
+        <item>上午</item>
+        <item>下午</item>
+        <item>晚上</item>
+    </string-array>
+    <string-array name="entry_period_ranges">
+        <item>00:00–05:59</item>
+        <item>06:00–11:59</item>
+        <item>12:00–17:59</item>
+        <item>18:00–23:59</item>
+    </string-array>
+</resources>
