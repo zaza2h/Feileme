@@ -1,15 +1,26 @@
 *.iml
 .gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local AI tools and project notes
+/.agents/
+/.codex/
+/AGENTS.md
+/PRODUCT.md
+
+# Release artifacts
+/app/release/
+*.apk
+*.aab
+
+# Signing and local secrets
+*.jks
+*.keystore
+keystore.properties
+.env
