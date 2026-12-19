@@ -25,6 +25,15 @@ private data class ReleaseNote(
 
 private val ReleaseNotes = listOf(
     ReleaseNote(
+        R.string.changelog_alpha_04_version,
+        listOf(
+            R.string.changelog_alpha_04_item_1,
+            R.string.changelog_alpha_04_item_2,
+            R.string.changelog_alpha_04_item_3,
+            R.string.changelog_alpha_04_item_4
+        )
+    ),
+    ReleaseNote(
         R.string.changelog_alpha_03_version,
         listOf(
             R.string.changelog_alpha_03_item_1,

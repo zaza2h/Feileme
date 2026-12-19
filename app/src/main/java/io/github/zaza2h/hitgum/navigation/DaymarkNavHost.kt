@@ -11,20 +11,25 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import io.github.zaza2h.hitgum.data.DaymarkRecord
 import io.github.zaza2h.hitgum.feature.calendar.CalendarScreen
 import io.github.zaza2h.hitgum.feature.home.HomeScreen
 import io.github.zaza2h.hitgum.feature.settings.AboutScreen
 import io.github.zaza2h.hitgum.feature.settings.ChangelogScreen
 import io.github.zaza2h.hitgum.feature.settings.SettingsScreen
 import io.github.zaza2h.hitgum.feature.statistics.StatisticsScreen
+import java.time.ZonedDateTime
 
 private val SecondarySettingsRoutes = setOf(DaymarkRoutes.About, DaymarkRoutes.Changelog)
 private const val SettingsSlideDurationMillis = 240
 
 @Composable
-fun DaymarkNavHost(
+internal fun DaymarkNavHost(
     navController: NavHostController,
     modifier: Modifier,
+    records: List<DaymarkRecord>,
+    now: ZonedDateTime,
+    recordEnabled: Boolean,
     onRecordRequest: () -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit
@@ -32,6 +37,9 @@ fun DaymarkNavHost(
     val currentDynamicColor by rememberUpdatedState(dynamicColor)
     val record by rememberUpdatedState(onRecordRequest)
     val changeColors by rememberUpdatedState(onDynamicColorChange)
+    val currentRecords by rememberUpdatedState(records)
+    val currentTime by rememberUpdatedState(now)
+    val canRecord by rememberUpdatedState(recordEnabled)
 
     NavHost(
         navController = navController,
@@ -61,13 +69,18 @@ fun DaymarkNavHost(
         }
     ) {
         composable(DaymarkTopLevelDestination.Home.route) {
-            HomeScreen(onRecord = { record() })
+            HomeScreen(
+                records = currentRecords,
+                now = currentTime,
+                recordEnabled = canRecord,
+                onRecord = { record() }
+            )
         }
         composable(DaymarkTopLevelDestination.Calendar.route) {
-            CalendarScreen()
+            CalendarScreen(records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone)
         }
         composable(DaymarkTopLevelDestination.Statistics.route) {
-            StatisticsScreen()
+            StatisticsScreen(records = currentRecords, today = currentTime.toLocalDate(), zone = currentTime.zone)
         }
         composable(DaymarkTopLevelDestination.Settings.route) {
             SettingsScreen(
