@@ -16,6 +16,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RecordStoreTest {
+    @Test fun mergePreservesMultiplicityAcrossReopen() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-${UUID.randomUUID()}.db"
+        val row = DaymarkRecord(0, Instant.EPOCH)
+        val rows = listOf(row, row, row.copy(type = RecordType.NOCTURNAL_EMISSION))
+        try {
+            RecordStore(context, name).use { store ->
+                assertEquals(1, store.merge(listOf(row)))
+                assertEquals(2, store.merge(rows))
+                assertEquals(3, store.records.value!!.size)
+            }
+            RecordStore(context, name).use { store ->
+                assertEquals(0, store.merge(rows))
+                assertEquals(rows, store.load().map { it.copy(id = 0) })
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun timeOnlyEditSurvivesReopeningAndUndoRestoresExactRecord() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-${UUID.randomUUID()}.db"

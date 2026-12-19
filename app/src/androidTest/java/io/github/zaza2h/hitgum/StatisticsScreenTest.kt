@@ -26,6 +26,64 @@ import org.junit.Test
 class StatisticsScreenTest {
     @get:Rule val compose = createComposeRule()
 
+    private val periods = listOf("近 7 天", "近 30 天", "近 12 个月")
+
+    private fun showTrend(fontScale: Float, width: Int = 360) {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                DaymarkTheme(dynamicColor = false) { StatisticsScreen(Modifier.width(width.dp)) }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(periods.last()))
+    }
+
+    @Test fun trendSelectionKeepsOneRowAt360Dp() {
+        showTrend(1f)
+        fun row() = periods.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }.also {
+            it.zipWithNext().forEach { (left, right) ->
+                org.junit.Assert.assertEquals(left.top, right.top, 1f)
+                org.junit.Assert.assertEquals(left.bottom, right.bottom, 1f)
+                org.junit.Assert.assertTrue(left.right < right.left)
+            }
+        }
+        for (index in 1..2) {
+            val before = row()
+            compose.mainClock.autoAdvance = false
+            val during = try {
+                compose.onNodeWithText(periods[index]).performClick()
+                compose.mainClock.advanceTimeBy(48)
+                row()
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+            val after = row()
+            org.junit.Assert.assertTrue(before[index].width < during[index].width)
+            org.junit.Assert.assertTrue(during[index].width < after[index].width)
+            org.junit.Assert.assertTrue(before[index - 1].width > after[index - 1].width)
+            org.junit.Assert.assertTrue(before[index].left > after[index].left)
+        }
+    }
+
+    @Test fun monthGetsItsOwnRowAt320Dp() {
+        showTrend(1f, width = 320)
+        for (title in periods) {
+            compose.onNodeWithText(title).performClick()
+            val (week, month, year) = periods.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+            org.junit.Assert.assertEquals(week.top, month.top, 1f)
+            org.junit.Assert.assertTrue(year.top > month.bottom)
+            org.junit.Assert.assertEquals(week.left, year.left, 1f)
+        }
+    }
+
+    @Test fun trendLabelsStaySeparatedAtDoubleFontSize() {
+        showTrend(2f)
+        val bounds = periods.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        bounds.zipWithNext().forEach { (first, second) ->
+            org.junit.Assert.assertTrue(second.top > first.bottom || second.left > first.right)
+        }
+        org.junit.Assert.assertTrue(bounds.last().top > bounds.first().bottom)
+    }
+
     @Test fun emptyScreenWithLargeText() {
         compose.setContent {
             val density = LocalDensity.current

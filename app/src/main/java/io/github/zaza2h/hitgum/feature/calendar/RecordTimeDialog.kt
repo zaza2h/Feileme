@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -124,7 +125,8 @@ private fun Help(label: Int) {
 @Composable
 private fun TimeChoice(label: String, selected: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .selectable(selected, role = Role.RadioButton, onClick = choose),
+        .clip(MaterialTheme.shapes.medium)
+        .selectable(selected, role = Role.RadioButton, onClick = choose).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioButton(selected, onClick = null)
         Text(label, style = MaterialTheme.typography.bodyLarge)

@@ -40,7 +40,7 @@ fun ChangelogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     fun toggle(key: String) {
         expanded = if (key in expanded) expanded - key else expanded + key
     }
-    DaymarkScreen(stringResource(R.string.changelog), modifier, onBack = onBack, itemSpacing = 12.dp) {
+    DaymarkScreen(stringResource(R.string.changelog), modifier, onBack = onBack) {
         items(groups.keys.toList(), key = { it.name }) { stage ->
             val releases = groups.getValue(stage)
             val title = when (stage) {
@@ -52,26 +52,23 @@ fun ChangelogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 DisclosureRow(stringResource(title), stringResource(R.string.changelog_versions, releases.size),
                     stage.name in expanded, isStage = true) { toggle(stage.name) }
                 AnimatedVisibility(visible = stage.name in expanded) {
-                    Column(Modifier.clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         releases.forEachIndexed { index, release ->
-                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            val open = release.version in expanded
-                            DisclosureRow(release.version,
-                                stringResource(R.string.changelog_changes, release.changes.size), open) {
-                                toggle(release.version)
+                            val shape = when {
+                                releases.size == 1 -> MaterialTheme.shapes.large
+                                index == 0 -> SettingsTopShape
+                                index == releases.lastIndex -> SettingsBottomShape
+                                else -> MaterialTheme.shapes.extraSmall
                             }
-                            AnimatedVisibility(visible = open) {
-                                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    release.changes.forEach { change ->
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text("•", color = MaterialTheme.colorScheme.primary,
-                                                style = MaterialTheme.typography.bodyMedium)
-                                            Text(change, style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
+                            Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                                val open = release.version in expanded
+                                DisclosureRow(
+                                    release.version,
+                                    stringResource(R.string.changelog_changes, release.changes.size),
+                                    open
+                                ) { toggle(release.version) }
+                                AnimatedVisibility(visible = open) {
+                                    ReleaseChanges(release.changes)
                                 }
                             }
                         }
@@ -83,24 +80,53 @@ fun ChangelogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun ReleaseChanges(changes: List<String>) {
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        changes.forEach { change ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("•", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                Text(change, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun DisclosureRow(
     title: String, summary: String, expanded: Boolean, isStage: Boolean = false, onClick: () -> Unit
 ) {
     val state = stringResource(if (expanded) R.string.changelog_expanded else R.string.changelog_collapsed)
     val angle by animateFloatAsState(if (expanded) 180f else 0f, label = "Disclosure arrow")
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { heading(); stateDescription = state }
-            .padding(horizontal = if (isStage) 4.dp else 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, Modifier.weight(1f),
-            style = if (isStage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-            color = if (isStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-        Text(summary, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val action = Modifier.fillMaxWidth()
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { heading(); stateDescription = state }
+    val arrow: @Composable () -> Unit = {
         Icon(Icons.Rounded.ArrowDropDown, null, Modifier.rotate(angle))
+    }
+    if (isStage) {
+        Row(
+            Modifier.clip(MaterialTheme.shapes.medium).then(action)
+                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
+            Text(summary, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            arrow()
+        }
+    } else {
+        ListItem(
+            modifier = action,
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            headlineContent = { Text(title) },
+            supportingContent = { Text(summary) },
+            trailingContent = arrow
+        )
     }
 }
 

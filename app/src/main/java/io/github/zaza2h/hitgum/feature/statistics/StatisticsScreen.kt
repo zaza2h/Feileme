@@ -3,6 +3,8 @@ package io.github.zaza2h.hitgum.feature.statistics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.semantics.*
@@ -19,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.R
@@ -30,6 +33,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import io.github.zaza2h.hitgum.data.DaymarkRecord
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
+import io.github.zaza2h.hitgum.ui.theme.LocalDisplaySettings
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,10 +57,10 @@ internal fun StatisticsScreen(
         item("index") { ScoreCard(data) }
         item("trend") {
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatsHeading(stringResource(R.string.record_trend))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatsHeading(stringResource(R.string.record_trend), Modifier.padding(horizontal = 8.dp))
                     Choices(ranges, range) { range = it }
-                    Crossfade(range, label = "trend") { selected ->
+                    Crossfade(range, modifier = Modifier.padding(horizontal = 8.dp), label = "trend") { selected ->
                         val trend = remember(data, selected) { data.trend(selected) }
                         val monthly = selected == 2
                         val diff = trend.total - trend.previous
@@ -212,7 +216,7 @@ private fun LifetimeSection(data: Statistics) {
     val state = stringResource(if (expanded) R.string.changelog_expanded else R.string.changelog_collapsed)
     Column(Modifier.bringIntoViewRequester(requester)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
                 .clickable(role = Role.Button) {
                     expanded = !expanded
                     revealDetails = expanded
@@ -234,6 +238,7 @@ private fun LifetimeSection(data: Statistics) {
 
 @Composable
 private fun ScoreCard(data: Statistics) {
+    val display = LocalDisplaySettings.current
     var dialog by rememberSaveable { mutableIntStateOf(0) }
     val scores = data.scores
     val delta = scores.last() - scores[scores.lastIndex - 1]
@@ -249,7 +254,7 @@ private fun ScoreCard(data: Statistics) {
     Surface(shape = MaterialTheme.shapes.extraLarge,
         color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth()) {
-            Column(Modifier.clickable(onClickLabel = history) { dialog = 1 }
+            Column(Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = history) { dialog = 1 }
                 .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.record_index), Modifier.weight(1f).semantics { heading() },
@@ -285,12 +290,15 @@ private fun ScoreCard(data: Statistics) {
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.onPrimaryContainer.copy(alpha = .18f))
             Overview(data)
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.onPrimaryContainer.copy(alpha = .18f))
-            RealmRow(data.progression) { dialog = 3 }
+            if (display.showLevel || display.showExperience) {
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.onPrimaryContainer.copy(alpha = .18f))
+                RealmRow(data.progression) { dialog = 3 }
+            }
         }
     }
     if (dialog == 3) {
-        RealmDialog(data.progression) { dialog = 0 }
+        if (display.showLevel) RealmDialog(data.progression) { dialog = 0 }
+        else if (display.showExperience) ExperienceDialog(data.progression) { dialog = 0 }
     } else if (dialog != 0) {
         val info = dialog == 2
         AlertDialog(onDismissRequest = { dialog = 0 },
@@ -335,11 +343,40 @@ private fun Overview(data: Statistics) {
 
 @Composable
 private fun Choices(labels: List<Int>, selected: Int, select: (Int) -> Unit) {
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { index, label ->
-            FilterChip(selected == index, { select(index) }, { Text(stringResource(label)) },
-                modifier = Modifier.heightIn(min = 48.dp),
-                leadingIcon = if (selected == index) { { Icon(Icons.Rounded.Check, null) } } else null)
+    val titles = labels.map { stringResource(it) }
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val gap = 8.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val density = LocalDensity.current
+        // Material3 1.4 adds 8.dp on each side of both the chip and its label.
+        val widths = titles.map {
+            measurer.measure(it, style, softWrap = false).size.width + with(density) { 4 * 8.dp.roundToPx() }
+        }
+        // Choose rows independently of selection, with space for the original 24.dp check.
+        val available = constraints.maxWidth - with(density) { 24.dp.roundToPx() }
+        val normalGap = with(density) { gap.roundToPx() }
+        val compactGap = with(density) { 4.dp.roundToPx() }
+        val perRow = (titles.size downTo 1).firstOrNull { count ->
+            widths.take(count).sum() + compactGap * (count - 1) <= available
+        } ?: 1
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            titles.indices.chunked(perRow).forEach { indices ->
+                val fits = indices.sumOf { widths[it] } + normalGap * indices.lastIndex <= available
+                // Let entering and exiting checks overlap in time without reflowing the row.
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(if (fits) gap else 4.dp)) {
+                    indices.forEach { index ->
+                        val active = index == selected
+                        FilterChip(
+                            selected = active, onClick = { select(index) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            leadingIcon = if (active) { { Icon(Icons.Rounded.Check, null) } } else null,
+                            label = { Text(titles[index]) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -1,7 +1,8 @@
 package io.github.zaza2h.hitgum.feature.calendar
 
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.ExperimentalAnimationApi
+import io.github.zaza2h.hitgum.navigation.rememberBackTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
@@ -96,6 +97,7 @@ internal fun CalendarScreen(
     zone: ZoneId = ZoneId.systemDefault(),
     recordEnabled: Boolean = true,
     clock: Clock = Clock.system(zone),
+    predictiveBack: Boolean = true,
     onRecord: (RecordEdit) -> Unit = {}
 ) {
     var view by rememberSaveable { mutableStateOf(CalendarView.Month) }
@@ -139,7 +141,7 @@ internal fun CalendarScreen(
             return@DaymarkScreen
         }
         item(key = "month", contentType = "calendar") {
-            MonthCalendar(pager, YearMonth.from(today).page(), today, daily, selectedDate) {
+            MonthCalendar(pager, YearMonth.from(today).page(), today, daily, selectedDate, predictiveBack) {
                 picked = it
             }
         }
@@ -232,6 +234,7 @@ private fun CalendarViewButtons(view: CalendarView, onSelect: (CalendarView) -> 
 
 internal fun monthAt(page: Int) = YearMonth.of(page / 12 + 1, page % 12 + 1)
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun MonthCalendar(
     pager: PagerState,
@@ -239,6 +242,7 @@ private fun MonthCalendar(
     today: LocalDate,
     daily: Map<LocalDate, Map<RecordType, Int>>,
     selectedDate: LocalDate,
+    predictiveBack: Boolean,
     onSelectDate: (LocalDate) -> Unit
 ) {
     val weekdays = stringArrayResource(R.array.calendar_weekdays)
@@ -247,9 +251,8 @@ private fun MonthCalendar(
     var level by rememberSaveable { mutableStateOf(CalendarLevel.Days) }
     var year by rememberSaveable { mutableIntStateOf(month.year) }
     var decade by rememberSaveable { mutableIntStateOf(month.year / 10 * 10) }
-    BackHandler(enabled = level != CalendarLevel.Days) {
-        level = if (level == CalendarLevel.Years) CalendarLevel.Months else CalendarLevel.Days
-    }
+    val parentLevel = if (level == CalendarLevel.Years) CalendarLevel.Months else CalendarLevel.Days
+    val levels = rememberBackTransition(level, parentLevel, predictiveBack) { level = parentLevel }
     fun showMonth(page: Int) {
         if (level == CalendarLevel.Days) scope.launch { pager.animateScrollToPage(page) }
         else pager.requestScrollToPage(page)
@@ -356,7 +359,7 @@ private fun MonthCalendar(
                 val periods = maxOf(56.dp, line + 8.dp) * (16 / columns)
                 maxOf(days, periods)
             }
-            Crossfade(level, modifier = Modifier.height(gridHeight), label = "Calendar level") { view ->
+            levels.Crossfade(modifier = Modifier.height(gridHeight)) { view ->
                 if (view == CalendarLevel.Days) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {

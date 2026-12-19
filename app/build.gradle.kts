@@ -37,8 +37,8 @@ android {
         applicationId = "io.github.zaza2h.hitgum"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "Alpha 0.7"
+        versionCode = 8
+        versionName = "Alpha 0.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -69,6 +69,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

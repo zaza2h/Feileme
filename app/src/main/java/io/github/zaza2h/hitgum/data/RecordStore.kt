@@ -51,6 +51,14 @@ internal class RecordStore constructor(context: Context, databaseName: String) :
         lock.withLock { loadIfNeeded() }
     }
 
+    suspend fun merge(incoming: List<DaymarkRecord>, byDayIn: ZoneId? = null): Int = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val added = missingRecords(loadIfNeeded(), incoming, byDayIn)
+            if (added.isNotEmpty()) commit(added, emptyList())
+            added.size
+        }
+    }
+
     suspend fun edit(edit: RecordEdit): RecordChange = withContext(Dispatchers.IO) {
         lock.withLock {
             val current = loadIfNeeded()

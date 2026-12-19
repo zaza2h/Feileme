@@ -2,6 +2,7 @@ package io.github.zaza2h.hitgum
 
 import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -17,6 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -40,14 +43,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigation.compose.rememberNavController
+import io.github.zaza2h.hitgum.ui.theme.PaletteSettings
+import io.github.zaza2h.hitgum.ui.theme.ThemeMode
 import io.github.zaza2h.hitgum.data.RecordStore
 import io.github.zaza2h.hitgum.navigation.DaymarkNavHost
-import io.github.zaza2h.hitgum.navigation.DaymarkRoutes
 import io.github.zaza2h.hitgum.navigation.DaymarkTopLevelDestination
 import io.github.zaza2h.hitgum.ui.components.MediumWindowWidthDp
+import io.github.zaza2h.hitgum.ui.components.LocalHaptics
 import java.time.Instant
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
@@ -59,20 +63,19 @@ private const val MediumWindowHeightDp = 480
 fun DaymarkApp(
     fillHours: Int,
     onFillHoursChange: (Int) -> Unit,
-    dynamicColor: Boolean,
-    onDynamicColorChange: (Boolean) -> Unit
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    predictiveBack: Boolean,
+    onPredictiveBackChange: (Boolean) -> Unit,
+    palette: PaletteSettings,
+    onPaletteChange: (PaletteSettings) -> Unit
 ) {
     val navController = rememberNavController()
-    val entry by navController.currentBackStackEntryAsState()
-    val route = entry?.destination?.route ?: DaymarkTopLevelDestination.Home.route
-    val showNavigation = route != DaymarkRoutes.About && route != DaymarkRoutes.Changelog
-    val configuration = LocalConfiguration.current
-    val useRail = configuration.screenWidthDp >= MediumWindowWidthDp &&
-        configuration.screenHeightDp >= MediumWindowHeightDp
-
+    var selectedTab by rememberSaveable { mutableStateOf(DaymarkTopLevelDestination.Home) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val haptics = LocalHaptics.current
     val store = remember(context) { RecordStore.get(context) }
     val records by store.records.collectAsState()
     var saving by remember { mutableStateOf(false) }
@@ -97,18 +100,76 @@ fun DaymarkApp(
         }
     }
 
-    val navigateTo: (DaymarkTopLevelDestination) -> Unit = { destination ->
-        if (destination.route != route) {
-            navController.navigate(destination.route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
+    DaymarkNavHost(
+        fillHours = fillHours,
+        onFillHoursChange = onFillHoursChange,
+        navController = navController,
+        selectedTab = selectedTab,
+        onTabSelected = { selectedTab = it },
+        records = records.orEmpty(),
+        now = now,
+        recordEnabled = records != null && !saving,
+        snackbar = snackbar,
+        onRecordRequest = { edit ->
+            if (!saving && edit.time <= Instant.now()) {
+                saving = true
+                scope.launch {
+                    val record = try {
+                        store.edit(edit)
+                    } catch (_: SQLException) {
+                        null
+                    } finally {
+                        saving = false
+                    }
+                    snackbar.currentSnackbarData?.dismiss()
+                    if (record == null) {
+                        haptics.failure()
+                        snackbar.showSnackbar(saveFailed)
+                        return@launch
+                    }
+                    haptics.record()
+                    now = ZonedDateTime.now()
+                    val result = snackbar.showSnackbar(
+                        message = recordSaved,
+                        actionLabel = undo,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        try {
+                            store.undo(record)
+                        } catch (_: SQLException) {
+                            haptics.failure()
+                            snackbar.currentSnackbarData?.dismiss()
+                            snackbar.showSnackbar(undoFailed)
+                        }
+                    }
+                }
             }
-        }
-    }
+        },
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
+        predictiveBack = predictiveBack,
+        onPredictiveBackChange = onPredictiveBackChange,
+        palette = palette,
+        onPaletteChange = onPaletteChange
+    )
+}
+
+// The navigation chrome belongs to the main destination, so it remains in
+// place beneath sliding detail pages and during cancelled back gestures.
+@Composable
+internal fun MainScaffold(
+    selectedTab: DaymarkTopLevelDestination,
+    onTabSelected: (DaymarkTopLevelDestination) -> Unit,
+    snackbar: SnackbarHostState,
+    content: @Composable () -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val useRail = configuration.screenWidthDp >= MediumWindowWidthDp &&
+        configuration.screenHeightDp >= MediumWindowHeightDp
 
     Row(Modifier.fillMaxSize()) {
-        if (showNavigation && useRail) {
+        if (useRail) {
             WideNavigationRail(
                 modifier = Modifier.fillMaxHeight(),
                 arrangement = Arrangement.Center
@@ -116,9 +177,9 @@ fun DaymarkApp(
                 DaymarkTopLevelDestination.entries.forEach { destination ->
                     WideNavigationRailItem(
                         railExpanded = false,
-                        selected = destination.route == route,
-                        onClick = { navigateTo(destination) },
-                        icon = { DestinationIcon(destination, route == destination.route) },
+                        selected = destination == selectedTab,
+                        onClick = { onTabSelected(destination) },
+                        icon = { DestinationIcon(destination, selectedTab == destination) },
                         label = { Text(stringResource(destination.labelRes)) }
                     )
                 }
@@ -128,7 +189,7 @@ fun DaymarkApp(
             modifier = Modifier.weight(1f),
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets.safeDrawing.only(
-                (if (useRail && showNavigation) WindowInsetsSides.End else WindowInsetsSides.Horizontal) +
+                (if (useRail) WindowInsetsSides.End else WindowInsetsSides.Horizontal) +
                     WindowInsetsSides.Bottom
             ),
             snackbarHost = {
@@ -158,13 +219,16 @@ fun DaymarkApp(
                 }
             },
             bottomBar = {
-                if (showNavigation && !useRail) {
-                    ShortNavigationBar {
+                if (!useRail) {
+                    val surface = MaterialTheme.colorScheme.surface
+                    ShortNavigationBar(
+                        containerColor = if (surface == Color.Black) surface else ShortNavigationBarDefaults.containerColor
+                    ) {
                         DaymarkTopLevelDestination.entries.forEach { destination ->
                             ShortNavigationBarItem(
-                                selected = destination.route == route,
-                                onClick = { navigateTo(destination) },
-                                icon = { DestinationIcon(destination, route == destination.route) },
+                                selected = destination == selectedTab,
+                                onClick = { onTabSelected(destination) },
+                                icon = { DestinationIcon(destination, selectedTab == destination) },
                                 label = { Text(stringResource(destination.labelRes)) }
                             )
                         }
@@ -172,51 +236,9 @@ fun DaymarkApp(
                 }
             }
         ) { padding ->
-            DaymarkNavHost(
-                fillHours = fillHours,
-                onFillHoursChange = onFillHoursChange,
-                navController = navController,
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                records = records.orEmpty(),
-                now = now,
-                recordEnabled = records != null && !saving,
-                snackbar = snackbar,
-                onRecordRequest = { edit ->
-                    if (!saving && edit.time <= Instant.now()) {
-                        saving = true
-                        scope.launch {
-                            val record = try {
-                                store.edit(edit)
-                            } catch (_: SQLException) {
-                                null
-                            } finally {
-                                saving = false
-                            }
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (record == null) {
-                                snackbar.showSnackbar(saveFailed)
-                                return@launch
-                            }
-                            now = ZonedDateTime.now()
-                            val result = snackbar.showSnackbar(
-                                message = recordSaved,
-                                actionLabel = undo,
-                                duration = SnackbarDuration.Short
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                try {
-                                    store.undo(record)
-                                } catch (_: SQLException) {
-                                    snackbar.currentSnackbarData?.dismiss()
-                                    snackbar.showSnackbar(undoFailed)
-                                }
-                            }
-                        }
-                    }
-                },
-                dynamicColor = dynamicColor,
-                onDynamicColorChange = onDynamicColorChange
-            )
+            Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+                content()
+            }
         }
     }
 }

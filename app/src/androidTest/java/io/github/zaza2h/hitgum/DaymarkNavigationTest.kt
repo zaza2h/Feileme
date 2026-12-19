@@ -1,6 +1,8 @@
 package io.github.zaza2h.hitgum
 
+import androidx.activity.BackEventCompat
 import androidx.annotation.StringRes
+import androidx.test.espresso.Espresso.pressBack
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,6 +26,27 @@ import org.junit.Test
 class DaymarkNavigationTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun predictiveSlideLeavesRoomForReleaseAndReversesOnCancel() {
+        compose.onNodeWithText(label(R.string.settings)).performClick()
+        val row = compose.onNodeWithText(label(R.string.color_scheme))
+        val start = row.fetchSemanticsNode().boundsInRoot.left
+        val width = compose.activity.window.decorView.width
+        val dispatcher = compose.activity.onBackPressedDispatcher
+        fun event(p: Float) = BackEventCompat(width * p, 100f, p, BackEventCompat.EDGE_LEFT)
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
+        fun drag(p: Float): Float {
+            compose.runOnIdle { dispatcher.dispatchOnBackProgressed(event(p)) }
+            return (row.fetchSemanticsNode().boundsInRoot.left - start) / width
+        }
+        val halfway = drag(0.5f)
+        org.junit.Assert.assertEquals(0.30f, halfway, 0.02f)
+        org.junit.Assert.assertEquals(0.60f, drag(1f), 0.02f)
+        org.junit.Assert.assertEquals(halfway, drag(0.5f), 0.02f)
+        compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        org.junit.Assert.assertEquals(start, row.fetchSemanticsNode().boundsInRoot.left, 1f)
+    }
 
     @Test
     fun homeTimelineHidesRecordAndClosesOnTapOrBack() {
@@ -95,15 +119,20 @@ class DaymarkNavigationTest {
     }
 
     @Test
-    fun mainTabsReplaceThePreviousPageWithoutAContentAnimation() {
+    fun mainTabsSlideThroughIntermediatePagesAndSettleOnSelection() {
         compose.onNodeWithText(label(R.string.since_last_record)).assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         try {
             compose.onNodeWithText(label(R.string.settings)).performClick()
-            // Allow NavHost to dispose its previous entry after the new destination is laid out.
-            compose.mainClock.advanceTimeBy(96)
+            compose.mainClock.advanceTimeBy(112)
+            compose.onNodeWithText(label(R.string.since_last_record)).assertIsDisplayed()
+            compose.onNodeWithContentDescription(label(R.string.next_month)).assertExists()
+            compose.mainClock.advanceTimeBy(500)
             compose.onNodeWithText(label(R.string.color_scheme)).assertIsDisplayed()
             compose.onNodeWithText(label(R.string.since_last_record)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.nav_home)).performClick()
+            compose.mainClock.advanceTimeBy(600)
+            compose.onNodeWithText(label(R.string.since_last_record)).assertIsDisplayed()
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -113,18 +142,29 @@ class DaymarkNavigationTest {
     fun colorSchemeOpensOptionsFromOneSettingsRow() {
         compose.onNodeWithText(label(R.string.settings)).performClick()
         compose.onNodeWithText(label(R.string.color_scheme)).performClick()
-        compose.onNodeWithText(label(R.string.color_scheme_system_summary)).assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.color_scheme_daymark_summary)).assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.cancel)).performClick()
-        compose.onNodeWithText(label(R.string.cancel)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(R.string.accent_preview)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.accent_apply)).assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithContentDescription(label(R.string.accent_preview)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.color_scheme)).assertIsDisplayed()
     }
 
     @Test
     fun aboutShowsTheCurrentReleaseAndOpensTheChangelog() {
         compose.onNodeWithText(label(R.string.settings)).performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(label(R.string.about)))
-        compose.onNodeWithText(label(R.string.about)).performClick()
+        compose.onNode(hasScrollAction() and hasAnyDescendant(hasText(label(R.string.appearance))))
+            .performScrollToNode(hasText(label(R.string.about)))
+        val homeTab = compose.onNodeWithText(label(R.string.nav_home))
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText(label(R.string.about)).performClick()
+            compose.mainClock.advanceTimeBy(80)
+            homeTab.assertIsDisplayed()
+            compose.mainClock.advanceTimeBy(400)
+            homeTab.assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
         val versionLabel = compose.activity.getString(R.string.version_label, BuildConfig.VERSION_NAME)
         compose.onNodeWithText(versionLabel).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.changelog)).performClick()

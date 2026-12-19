@@ -1,9 +1,8 @@
 package io.github.zaza2h.hitgum.feature.home
 
 import android.content.res.Configuration
-import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import io.github.zaza2h.hitgum.navigation.rememberBackTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,13 +42,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.data.DaymarkRecord
-import io.github.zaza2h.hitgum.data.completedGaps
 import io.github.zaza2h.hitgum.R
 import io.github.zaza2h.hitgum.ui.components.DaymarkScreen
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
@@ -63,19 +60,21 @@ internal fun HomeScreen(
     records: List<DaymarkRecord> = emptyList(),
     now: ZonedDateTime = ZonedDateTime.now(),
     fillHours: Int = DefaultFillHours,
+    predictiveBack: Boolean = true,
     recordEnabled: Boolean = true
 ) {
-    val last = remember(records) { records.maxByOrNull { it.latestPossible }?.takeIf { it.exact } }
+    val history = remember(records, now.zone) { gapHistory(records, now.zone) }
+    val last = history.last?.takeIf { it.exact }
     val uncertain = last == null && records.isNotEmpty()
     val elapsed = last?.let { Duration.between(it.time, now.toInstant()).coerceAtLeast(Duration.ZERO) }
-    val completed = remember(records) { longestCompletedGap(records) }
-    val longest = maxOf(completed ?: Duration.ZERO, elapsed ?: Duration.ZERO)
+    val longest = history.longestAt(now)
     val fill = waterFill(elapsed, fillHours)
-    val view = LocalView.current
     val diameter = (LocalConfiguration.current.screenHeightDp * .36f).coerceIn(156f, 296f).dp
     var expanded by remember { mutableStateOf(false) }
-    BackHandler(enabled = expanded) { expanded = false }
-    val progress = animateFloatAsState(if (expanded) 1f else 0f, tween(500), label = "Timeline").value
+    val timeline = rememberBackTransition(expanded, false, predictiveBack) { expanded = false }
+    val progress by timeline.animateFloat(transitionSpec = { tween(500) }, label = "Timeline") {
+        if (it) 1f else 0f
+    }
     val action = stringResource(if (expanded) R.string.collapse_timeline else R.string.expand_timeline)
     DaymarkScreen(
         stringResource(R.string.app_name), modifier,
@@ -113,7 +112,12 @@ internal fun HomeScreen(
                     ) {
                         val currentText = elapsed?.let { durationLabel(it) }
                             ?: stringResource(if (uncertain) R.string.entry_uncertain else R.string.no_records)
-                        val bestText = if (elapsed == null && completed == null) "—" else durationLabel(longest, historical = true)
+                        val bestText = when {
+                            longest == null -> "—"
+                            !longest.estimated -> durationLabel(longest.duration, historical = true)
+                            longest.duration.isZero -> stringResource(R.string.gap_same_day)
+                            else -> stringResource(R.string.gap_approx_days, longest.duration.toDays())
+                        }
                         val fontScale = LocalConfiguration.current.fontScale
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp),
                             contentAlignment = Alignment.Center) {
@@ -132,10 +136,7 @@ internal fun HomeScreen(
                         }
                         Spacer(Modifier.padding(top = 16.dp))
                         Button(
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                onRecord()
-                            },
+                            onClick = onRecord,
                             enabled = recordEnabled && !expanded,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         ) {
@@ -215,9 +216,6 @@ private fun GapReading(value: String, modifier: Modifier = Modifier, best: Boole
             textAlign = TextAlign.Center)
     }
 }
-
-internal fun longestCompletedGap(records: List<DaymarkRecord>): Duration? =
-    completedGaps(records).maxOrNull()
 
 @Composable
 private fun durationLabel(duration: Duration, historical: Boolean = false): String {

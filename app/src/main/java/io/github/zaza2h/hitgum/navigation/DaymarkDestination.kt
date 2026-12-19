@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.zaza2h.hitgum.R
 
 object DaymarkRoutes {
+    const val Main = "main"
     const val Settings = "settings"
     const val About = "about"
     const val Changelog = "changelog"

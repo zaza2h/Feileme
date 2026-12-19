@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.zaza2h.hitgum.R
+import io.github.zaza2h.hitgum.ui.theme.LocalDisplaySettings
 
 @Composable
 private fun progressLabel(progress: RealmProgression): String =
@@ -32,28 +34,35 @@ private fun progressLabel(progress: RealmProgression): String =
 @Composable
 internal fun RealmRow(progress: RealmProgression, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val label = stringResource(R.string.stats_levels)
-    val xp = progressLabel(progress)
+    val display = LocalDisplaySettings.current
+    val label = stringResource(if (display.showLevel) R.string.stats_levels else R.string.stats_xp_rules)
+    val xp = if (display.showExperience) progressLabel(progress) else null
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { stateDescription = xp }
+            .semantics { if (xp != null) stateDescription = xp }
             .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BoxWithConstraints(Modifier.weight(1f)) {
+        if (!display.showLevel) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.stats_xp_total, progress.total), style = MaterialTheme.typography.titleSmall)
+                RealmProgress(progress, Modifier.fillMaxWidth(), colors.onPrimaryContainer)
+            }
+        } else BoxWithConstraints(Modifier.weight(1f)) {
             val stacked = maxWidth / LocalDensity.current.fontScale < (180 + 15 * progress.rank.title.length).dp
             val level = "Lv.${progress.rank.level}"
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(progress.rank.title, style = MaterialTheme.typography.titleSmall)
-                    if (stacked) Spacer(Modifier.weight(1f))
+                    if (stacked || !display.showExperience) Spacer(Modifier.weight(1f))
                     else RealmProgress(progress, Modifier.weight(1f), colors.onPrimaryContainer)
                     Text(level, style = MaterialTheme.typography.labelLarge)
                 }
-                if (stacked) RealmProgress(progress, Modifier.fillMaxWidth(), colors.onPrimaryContainer)
+                if (stacked && display.showExperience) RealmProgress(progress, Modifier.fillMaxWidth(), colors.onPrimaryContainer)
             }
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp))
@@ -71,6 +80,7 @@ private fun RealmProgress(progress: RealmProgression, modifier: Modifier, tint: 
 
 @Composable
 internal fun RealmDialog(progress: RealmProgression, onDismiss: () -> Unit) {
+    val showExperience = LocalDisplaySettings.current.showExperience
     var rules by rememberSaveable { mutableStateOf(false) }
     val current = realmGroups.indexOfFirst { progress.rank in it.ranks }
     val offset = realmGroups[current].ranks.indexOf(progress.rank)
@@ -78,7 +88,7 @@ internal fun RealmDialog(progress: RealmProgression, onDismiss: () -> Unit) {
     val scroll = key(progress.rank.level) {
         rememberLazyListState(initialFirstVisibleItemIndex = if (offset > 4) current + offset - 2 else current)
     }
-    if (rules) {
+    if (rules && showExperience) {
         ExperienceDialog(progress) { rules = false }
         return
     }
@@ -91,12 +101,14 @@ internal fun RealmDialog(progress: RealmProgression, onDismiss: () -> Unit) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${progress.rank.title}  Lv.${progress.rank.level}",
                         style = MaterialTheme.typography.titleMedium, color = colors.primary)
-                    Text(progressLabel(progress),
+                    if (showExperience) Text(progressLabel(progress),
                         style = MaterialTheme.typography.titleSmall)
                 }
-                RealmProgress(progress, Modifier.fillMaxWidth(), colors.primary)
-                Text(stringResource(R.string.stats_xp_total, progress.total), style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant)
+                if (showExperience) {
+                    RealmProgress(progress, Modifier.fillMaxWidth(), colors.primary)
+                    Text(stringResource(R.string.stats_xp_total, progress.total), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
             }
         },
         text = {
@@ -130,7 +142,7 @@ internal fun RealmDialog(progress: RealmProgression, onDismiss: () -> Unit) {
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { rules = true }) { Text(stringResource(R.string.stats_xp_rules)) } },
+        dismissButton = { if (showExperience) TextButton(onClick = { rules = true }) { Text(stringResource(R.string.stats_xp_rules)) } },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.stats_done)) } }
     )
 }
@@ -141,7 +153,7 @@ private fun GroupHeader(group: RealmGroup, expanded: Boolean, toggle: () -> Unit
     val last = group.ranks.last().level
     val state = stringResource(if (expanded) R.string.changelog_expanded else R.string.changelog_collapsed)
     val action = if (first == last) Modifier.semantics(mergeDescendants = true) {} else
-        Modifier.clickable(role = Role.Button, onClick = toggle).semantics { stateDescription = state }
+        Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = toggle).semantics { stateDescription = state }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).then(action),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
@@ -155,7 +167,7 @@ private fun GroupHeader(group: RealmGroup, expanded: Boolean, toggle: () -> Unit
 }
 
 @Composable
-private fun ExperienceDialog(progress: RealmProgression, onDismiss: () -> Unit) {
+internal fun ExperienceDialog(progress: RealmProgression, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.stats_xp_rules)) },

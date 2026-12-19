@@ -23,6 +23,9 @@ import io.github.zaza2h.hitgum.data.TimePrecision
 import androidx.compose.runtime.mutableStateListOf
 import io.github.zaza2h.hitgum.feature.calendar.CalendarScreen
 import io.github.zaza2h.hitgum.feature.calendar.EditCountDialog
+import io.github.zaza2h.hitgum.ui.components.DaymarkHaptics
+import io.github.zaza2h.hitgum.ui.components.Haptic
+import io.github.zaza2h.hitgum.ui.components.LocalHaptics
 import io.github.zaza2h.hitgum.ui.theme.DaymarkTheme
 import java.time.Clock
 import java.time.LocalDate
@@ -86,10 +89,14 @@ class CalendarLayoutTest {
         val now = day.atTime(16, 0).toInstant(ZoneOffset.UTC)
         val record = DaymarkRecord(42, now)
         var saved = emptyList<DaymarkRecord>()
+        val events = mutableListOf<Haptic>()
+        val haptics = DaymarkHaptics(perform = { events.add(it) })
         compose.setContent {
-            DaymarkTheme(dynamicColor = false) {
-                EditCountDialog(record.type, day, day, listOf(record), true, {}, ZoneOffset.UTC,
-                    Clock.fixed(now, ZoneOffset.UTC)) { saved = it }
+            CompositionLocalProvider(LocalHaptics provides haptics) {
+                DaymarkTheme(dynamicColor = false) {
+                    EditCountDialog(record.type, day, day, listOf(record), true, {}, ZoneOffset.UTC,
+                        Clock.fixed(now, ZoneOffset.UTC)) { saved = it }
+                }
             }
         }
         compose.onNodeWithText("16:00").performClick()
@@ -109,6 +116,7 @@ class CalendarLayoutTest {
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {
             assertEquals(42L, saved.single().id)
+            assertEquals(listOf(Haptic.Tick, Haptic.Tick), events)
             assertEquals(TimePrecision.HOUR, saved.single().precision)
             assertEquals(14, saved.single().local(ZoneOffset.UTC).hour)
         }
