@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Daymark</string>
+    <string name="app_name">飞了么</string>
     <string name="nav_home">首页</string>
     <string name="nav_calendar">日历</string>
     <string name="nav_statistics">统计</string>
@@ -22,8 +22,8 @@
     <string name="enable_app_lock">验证身份以开启应用锁</string>
     <string name="disable_app_lock">验证身份以关闭应用锁</string>
     <string name="change_app_lock">验证身份以更改应用锁设置</string>
-    <string name="unlock_daymark">解锁 Daymark</string>
-    <string name="locked_title">Daymark 已锁定</string>
+    <string name="unlock_feileme">解锁应用</string>
+    <string name="locked_title">应用已锁定</string>
     <string name="locked_summary">验证身份后即可查看记录</string>
     <string name="unlock">解锁</string>
     <string name="lock_setup_required">请先在系统设置中设置锁屏密码、PIN 码或图案，再回来验证。</string>
@@ -70,7 +70,7 @@
     <string name="accent_selected">已选</string>
     <string name="accent_preview">配色预览</string>
     <string-array name="accent_names">
-        <item>@string/color_scheme_daymark</item>
+        <item>@string/color_scheme_feileme</item>
         <item>青瓷</item>
         <item>松绿</item>
         <item>琥珀</item>
@@ -79,7 +79,7 @@
         <item>紫藤</item>
         <item>靛青</item>
     </string-array>
-    <string name="color_scheme_daymark">Daymark 蓝</string>
+    <string name="color_scheme_feileme">默认蓝</string>
     <string name="data_and_privacy">数据与隐私</string>
     <string name="local_only">默认保存在本机</string>
     <string name="local_only_summary">不需要账号，不申请网络权限，不参与系统备份</string>
@@ -167,6 +167,10 @@
     <string name="record_index_band">距今 %1$d–%2$d 天</string>
     <string name="record_index_contribution">+%1$.1f</string>
     <string name="recent_summary">近期汇总</string>
+    <string name="recent_activity">近期状态</string>
+    <string name="recent_single_days">近 30 天共记录 %1$d 次，单日最多 1 次。</string>
+    <string name="recent_repeat_days">近 30 天的记录分布在 %1$d 天，其中 %2$d 天有多次记录。</string>
+    <string name="recent_peak">在已知时段的 %1$d 次记录中，%2$d 次集中在 %3$02d:00–%4$02d:59。</string>
     <string name="today">今天</string>
     <string name="last_seven_days">近 7 天</string>
     <string name="last_thirty_days">近 30 天</string>
@@ -198,6 +202,7 @@
     <string name="weekday_empty">有记录后可查看周一至周日的记录次数。</string>
     <string name="hour_empty">有记录后可查看一天内各时段的记录次数。</string>
     <string name="water_percent">%1$d%%</string>
+    <string name="water_percent_estimated">约 %1$d%%</string>
     <string name="water_orb">首页水球</string>
     <string name="fill_time">充满时间</string>
     <string name="fill_value">%1$d 小时</string>
@@ -212,7 +217,7 @@
     <string name="export_records">导出记录</string>
     <string name="export_summary">将全部记录保存为 CSV 文件</string>
     <string name="import_records">导入记录</string>
-    <string name="import_summary">从 Daymark CSV 文件合并记录，跳过重复项</string>
+    <string name="import_summary">从「飞了么」导出的 CSV 文件中合并记录，跳过重复项</string>
     <string name="export_warning">文件包含两类记录的时间和类型，不含应用设置。文件未加密，应用锁无法保护它，请保存在私密位置。</string>
     <string name="choose_location">选择保存位置</string>
     <string name="import_preview">文件共 %1$d 条，将新增 %2$d 条，跳过 %3$d 条重复记录。现有记录会保留。</string>
@@ -221,7 +226,7 @@
     <string name="export_empty">暂无可导出的记录。</string>
     <string name="export_success">已导出 %1$d 条记录。</string>
     <string name="import_success">已新增 %1$d 条记录。</string>
-    <string name="import_failure">导入失败，原记录未变。请检查文件权限、格式和时间，使用最多 5 万条记录的 Daymark CSV 文件。</string>
+    <string name="import_failure">导入失败，原记录未变。请检查文件权限、格式和时间。请使用「飞了么」导出的 CSV 文件，最多支持 5 万条记录。</string>
     <string name="export_failure">导出失败，请检查保存位置和剩余空间。</string>
     <string name="transfer_limit">单个文件最多支持 5 万条记录。</string>
     <string name="transfer_busy">正在处理记录…</string>

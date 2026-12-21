@@ -26,7 +26,7 @@ androidComponents.onVariants { variant ->
 }
 
 android {
-    namespace = "io.github.zaza2h.hitgum"
+    namespace = "com.hitgum.feileme"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -34,11 +34,14 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.zaza2h.hitgum"
+        applicationId = "com.hitgum.feileme"
         minSdk = 31
         targetSdk = 36
-        versionCode = 8
-        versionName = "Alpha 0.8"
+        versionCode = 9
+        versionName = "1.0.0 Beta 1"
+        // Use -PgpuWaterOrb=false to compare against Canvas on supported devices.
+        buildConfigField("boolean", "GPU_WATER_ORB",
+            providers.gradleProperty("gpuWaterOrb").getOrElse("true").toBoolean().toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -51,7 +54,7 @@ android {
         }
         release {
             optimization {
-                enable = false
+                enable = true
             }
         }
     }

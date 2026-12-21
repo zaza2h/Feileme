@@ -11,6 +11,7 @@ local.properties
 # Local AI tools and project notes
 /.agents/
 /.codex/
+/.codex-attachments/
 /AGENTS.md
 /PRODUCT.md
 

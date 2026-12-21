@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Daymark"
+rootProject.name = "Feileme"
 include(":app")
