@@ -37,8 +37,8 @@ android {
         applicationId = "com.hitgum.feileme"
         minSdk = 31
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.0.0 Beta 1"
+        versionCode = 10
+        versionName = "1.0.0 Beta 2"
         // Use -PgpuWaterOrb=false to compare against Canvas on supported devices.
         buildConfigField("boolean", "GPU_WATER_ORB",
             providers.gradleProperty("gpuWaterOrb").getOrElse("true").toBoolean().toString())

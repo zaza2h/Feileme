@@ -15,6 +15,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RuntimeOptimizationTest {
+    @Test fun repeatedDatesAndDstMatchCalendarAndIndexForEveryOffset() {
+        val zone = java.time.ZoneId.of("America/New_York")
+        val today = java.time.LocalDate.of(2024, 11, 4)
+        val overlap = Instant.parse("2024-11-03T05:30:00Z")
+        val rows = List(3600) { i ->
+            FeilemeRecord(i.toLong(), overlap.plusSeconds((1L - i) * 3600),
+                recordedZone = if (i % 7 == 0) "Asia/Kathmandu" else null)
+        } + FeilemeRecord(3600, Instant.ofEpochSecond(-1))
+        val stats = Statistics(rows, today, zone)
+        val local = rows.map { it.local(zone) }
+        val dates = local.map { it.toLocalDate() }
+        assertEquals(dates.groupingBy { it }.eachCount(), stats.days)
+        assertEquals(List(24) { h -> local.count { it.hour == h } }, stats.hours)
+        for (offset in 0..150) {
+            val expected = recordIndexBands(dates, today.minusDays(offset.toLong())).sumOf { it.scoreTenths }
+            assertEquals(expected, stats.indexAt(offset))
+        }
+    }
+
     @Test fun wakeAtElapsedMinuteOrMidnight() {
         val now = ZonedDateTime.parse("2026-12-19T18:00:40.500+08:00")
         assertEquals(19_500L, nextRefreshMillis(now, now.toInstant().minusMillis(100_500)))

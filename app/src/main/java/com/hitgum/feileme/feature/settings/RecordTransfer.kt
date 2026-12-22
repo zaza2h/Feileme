@@ -16,10 +16,12 @@ import com.hitgum.feileme.data.*
 import kotlinx.coroutines.*
 import java.time.ZoneId
 
-internal data class TransferActions(val open: () -> Unit, val export: () -> Unit, val zhengqi: () -> Unit = {})
+internal data class TransferActions(val open: () -> Unit, val export: () -> Unit, val zhengqi: () -> Unit = {},
+    val backup: () -> Unit = {})
 internal val LocalTransfer = staticCompositionLocalOf { TransferActions({}, {}) }
 
 internal sealed interface TransferState {
+    data class Restore(val backup: Backup, val added: Int, val range: String) : TransferState
     data object Busy : TransferState
     data object Export : TransferState
     data class Preview(val records: List<FeilemeRecord>, val added: Int, val byDayIn: ZoneId? = null) : TransferState
@@ -54,6 +56,27 @@ internal class RecordTransfer(app: Application, private val store: RecordStore) 
                 TransferState.Result(error)
             }
         }
+    }
+
+    fun backup(uri: Uri) = runTransfer(R.string.backup_failed) {
+        getApplication<Application>().writeBackup(uri, store)
+        TransferState.Result(R.string.backup_done)
+    }
+
+    fun inspect(uri: Uri) = runTransfer(R.string.backup_invalid) {
+        val backup = checkNotNull(resolver.openInputStream(uri)).use { Backup.read(it) }
+        val zone = ZoneId.systemDefault()
+        val dates = backup.records.map { it.local(zone).toLocalDate() }
+        val range = if (dates.isEmpty()) "无记录" else "${dates.min()} 至 ${dates.max()}"
+        TransferState.Restore(backup, missingRecords(store.load(), backup.records).size, range)
+    }
+
+    fun restore(preview: TransferState.Restore) = runTransfer(R.string.merge_failure) {
+        val added = store.merge(preview.backup.records)
+        val saved = runCatching {
+            preview.backup.applyTo(getApplication<Application>().userPreferences)
+        }.getOrDefault(false)
+        TransferState.Result(if (saved) R.string.restore_done else R.string.restore_partial, added)
     }
 
     fun requestExport() = runTransfer(R.string.export_failure) {
@@ -111,16 +134,25 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
         )
         return
     }
+    val activity = androidx.activity.compose.LocalActivity.current
+    fun close() {
+        transfer.dismiss()
+        if (state is TransferState.Result &&
+            state.message in listOf(R.string.restore_done, R.string.restore_partial)) activity?.recreate()
+    }
     val title = when (state) {
+        is TransferState.Restore -> R.string.restore_title
         TransferState.Export -> R.string.export_records
         is TransferState.Preview -> if (state.byDayIn == null) R.string.import_records else R.string.import_zhengqi
         else -> R.string.transfer_result
     }
     AlertDialog(
-        onDismissRequest = transfer::dismiss,
+        onDismissRequest = ::close,
         title = { Text(stringResource(title)) },
         text = {
             val message = when (state) {
+                is TransferState.Restore -> stringResource(R.string.restore_preview,
+                    state.range, state.backup.records.size, state.added)
                 TransferState.Export -> stringResource(R.string.export_warning)
                 is TransferState.Preview -> if (state.byDayIn != null) {
                     val zw = remember(state) { state.records.count { it.type == RecordType.MASTURBATION } }
@@ -136,11 +168,14 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
         },
         dismissButton = {
             if (state !is TransferState.Result) {
-                TextButton(onClick = transfer::dismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = ::close) { Text(stringResource(R.string.cancel)) }
             }
         },
         confirmButton = {
             when (state) {
+                is TransferState.Restore -> TextButton(onClick = { transfer.restore(state) }) {
+                    Text("确认恢复")
+                }
                 TransferState.Export -> TextButton(onClick = {
                     transfer.dismiss()
                     chooseLocation()
@@ -148,7 +183,7 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
                 is TransferState.Preview -> TextButton(onClick = { transfer.merge(state) }) {
                     Text(stringResource(R.string.merge_records))
                 }
-                else -> TextButton(onClick = transfer::dismiss) { Text(stringResource(android.R.string.ok)) }
+                else -> TextButton(onClick = ::close) { Text(stringResource(android.R.string.ok)) }
             }
         }
     )

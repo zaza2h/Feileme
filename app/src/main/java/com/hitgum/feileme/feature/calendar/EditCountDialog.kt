@@ -103,9 +103,9 @@ internal fun EditCountDialog(
                     entries != original -> stringResource(R.string.entry_changed)
                     else -> ""
                 }
-                Box(Modifier.height(with(LocalDensity.current) { typography.bodyMedium.lineHeight.toDp() + 4.dp }),
+                Box(Modifier.heightIn(min = with(LocalDensity.current) { typography.bodyMedium.lineHeight.toDp() + 4.dp }),
                     contentAlignment = Alignment.Center) {
-                    Text(hint, style = typography.bodyMedium, maxLines = 1,
+                    Text(hint, style = typography.bodyMedium, textAlign = TextAlign.Center,
                         color = if (delta < 0) colors.error else colors.primary)
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))

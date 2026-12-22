@@ -168,11 +168,16 @@ internal fun WaterOrb(fill: Float, modifier: Modifier = Modifier, flat: Float = 
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         var last = withInfiniteAnimationFrameNanos { it }
+        var drawnAt = last
         while (true) {
             val now = withInfiniteAnimationFrameNanos { it }
             val dt = ((now - last) / 1e9f).coerceIn(0f, .08f)
             motion.advance(dt)
-            phase = (phase + dt / 12f) % 1f
+            // Keep sensor integration at display rate. Only throttle redraws at rest.
+            if (!motion.settled || now - drawnAt >= 32_000_000L) {
+                phase = (phase + (now - drawnAt) / 12_000_000_000f) % 1f
+                drawnAt = now
+            }
             last = now
         }
     }

@@ -45,6 +45,10 @@ internal class WaterMotion {
         }
     }
 
+    val settled: Boolean
+        get() = swell < .01f && abs(slosh) < .003f && abs(sloshSpeed) < .03f &&
+            abs(drive) < .01f && abs(rollSpeed) < .04f && abs(pitchSpeed) < .04f
+
     fun advance(seconds: Float) {
         val time = seconds.coerceIn(0f, .08f)
         val steps = max(1, ceil(time * 120f).toInt())

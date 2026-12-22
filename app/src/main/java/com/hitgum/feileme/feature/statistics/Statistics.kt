@@ -4,7 +4,7 @@ import com.hitgum.feileme.data.FeilemeRecord
 import com.hitgum.feileme.data.RecordType
 import com.hitgum.feileme.data.TimePrecision
 import com.hitgum.feileme.data.completedGaps
-import com.hitgum.feileme.data.recordIndexBands
+import com.hitgum.feileme.data.indexScoreTenths
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,7 +27,8 @@ internal class Statistics(records: List<FeilemeRecord>, val today: LocalDate, zo
     val weekdays: List<Int>
     val hours: List<Int>
     val recent: RecentActivity
-    private val indexDates: List<LocalDate>
+    private val indexDates: LongArray
+    private val activeDates: Int
     val latest: Duration?
     val shortest: Duration?
     val longest: Duration?
@@ -37,39 +38,52 @@ internal class Statistics(records: List<FeilemeRecord>, val today: LocalDate, zo
     init {
         // Convert each timestamp once. Only the aggregates and index dates survive construction.
         val history = ArrayList<FeilemeRecord>(records.size)
-        val dates = ArrayList<LocalDate>()
+        val dates = LongArray(records.size)
+        var dateCount = 0
+        var cachedDay = Long.MIN_VALUE
+        var cachedDate = today
+        val rules = zone.rules
         val counts = linkedMapOf<LocalDate, Int>()
         val byWeekday = IntArray(7)
         val byHour = IntArray(24)
         val periods = IntArray(4)
         val start = today.minusDays(29)
         for (record in records) {
-            val local = record.local(zone)
-            val date = local.toLocalDate()
+            // Resolve the offset per instant, including both sides of DST transitions.
+            val offset = record.recordedZone?.let { ZoneId.of(it).rules } ?: rules
+            val seconds = record.time.epochSecond + offset.getOffset(record.time).totalSeconds
+            val day = Math.floorDiv(seconds, 86400L)
+            if (day != cachedDay) {
+                cachedDate = LocalDate.ofEpochDay(day)
+                cachedDay = day
+            }
+            val date = cachedDate
+            val hour = (Math.floorMod(seconds, 86400L) / 3600).toInt()
             if (date > today) continue
             history.add(record)
             counts[date] = (counts[date] ?: 0) + 1
-            if (record.type == RecordType.MASTURBATION) dates.add(date)
+            if (record.type == RecordType.MASTURBATION) dates[dateCount++] = day
             byWeekday[date.dayOfWeek.value - 1]++
-            if (record.exact || record.precision == TimePrecision.HOUR) byHour[local.hour]++
-            if (date >= start && record.precision != TimePrecision.UNKNOWN) periods[local.hour / 6]++
+            if (record.exact || record.precision == TimePrecision.HOUR) byHour[hour]++
+            if (date >= start && record.precision != TimePrecision.UNKNOWN) periods[hour / 6]++
         }
         days = counts
         total = history.size
         weekdays = byWeekday.toList()
         hours = byHour.toList()
         recent = RecentActivity(days.filterKeys { it >= start }.values.toList(), periods.toList())
-        dates.sort()
-        indexDates = dates
+        indexDates = if (dateCount == dates.size) dates else dates.copyOf(dateCount)
+        indexDates.sort()
+        activeDates = indexDates.indices.count { it == 0 || indexDates[it] != indexDates[it - 1] }
 
         val gaps = completedGaps(history)
-        val ordered = gaps.sorted()
         latest = gaps.lastOrNull()
-        shortest = ordered.firstOrNull()
-        longest = ordered.lastOrNull()
+        gaps.sort()
+        shortest = gaps.firstOrNull()
+        longest = gaps.lastOrNull()
         mean = if (gaps.isEmpty()) null else gaps.reduce(Duration::plus).dividedBy(gaps.size.toLong())
         median = if (gaps.isEmpty()) null else
-            ordered[(ordered.size - 1) / 2].plus(ordered[ordered.size / 2]).dividedBy(2)
+            gaps[(gaps.size - 1) / 2].plus(gaps[gaps.size / 2]).dividedBy(2)
     }
 
     val first = days.keys.minOrNull()
@@ -78,14 +92,9 @@ internal class Statistics(records: List<FeilemeRecord>, val today: LocalDate, zo
     val month = countSince(today.withDayOfMonth(1))
     private fun countSince(start: LocalDate) = days.entries.sumOf { if (it.key >= start) it.value else 0 }
 
-    val historyDays = indexDates.firstOrNull()?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0
-    val progression = RealmProgression(indexDates.toSet().size, (historyDays - 1L).coerceAtLeast(0))
-    fun indexAt(offset: Int): Int {
-        val day = today.minusDays(offset.toLong())
-        val from = indexDates.binarySearch(day.minusDays(100)).let { if (it < 0) -it - 1 else it }
-        val end = indexDates.binarySearch(day.plusDays(1)).let { if (it < 0) -it - 1 else it }
-        return recordIndexBands(indexDates.subList(from, end), day).sumOf { it.scoreTenths }
-    }
+    val historyDays = indexDates.firstOrNull()?.let { (today.toEpochDay() - it).toInt() + 1 } ?: 0
+    val progression = RealmProgression(activeDates, (historyDays - 1L).coerceAtLeast(0))
+    fun indexAt(offset: Int): Int = indexScoreTenths(indexDates, today.toEpochDay() - offset)
     val scores = (29 downTo 0).map(::indexAt)
 
     private val trends = List(3) { calculateTrend(it) }

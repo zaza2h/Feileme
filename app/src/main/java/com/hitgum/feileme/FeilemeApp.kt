@@ -39,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,7 +57,7 @@ import kotlinx.coroutines.launch
 private const val MediumWindowHeightDp = 480
 
 @Composable
-fun FeilemeApp(
+internal fun FeilemeApp(
     fillHours: Int,
     onFillHoursChange: (Int) -> Unit,
     themeMode: ThemeMode,
@@ -66,18 +65,19 @@ fun FeilemeApp(
     predictiveBack: Boolean,
     onPredictiveBackChange: (Boolean) -> Unit,
     palette: PaletteSettings,
-    onPaletteChange: (PaletteSettings) -> Unit
+    onPaletteChange: (PaletteSettings) -> Unit,
+    store: RecordStore
 ) {
     val navController = rememberNavController()
     var selectedTab by rememberSaveable { mutableStateOf(FeilemeTopLevelDestination.Home) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val haptics = LocalHaptics.current
-    val store = remember(context) { RecordStore.get(context) }
     val records by store.records.collectAsState()
     var saving by remember { mutableStateOf(false) }
     val recordSaved = stringResource(R.string.record_saved)
+    val edited = stringResource(R.string.record_edited)
+    val undone = stringResource(R.string.record_undone)
     val undo = stringResource(R.string.record_undo)
     val loadFailed = stringResource(R.string.record_load_failed)
     val saveFailed = stringResource(R.string.record_save_failed)
@@ -119,13 +119,15 @@ fun FeilemeApp(
                     }
                     haptics.record()
                     val result = snackbar.showSnackbar(
-                        message = recordSaved,
+                        message = if (edit.changes == null) recordSaved else edited,
                         actionLabel = undo,
                         duration = SnackbarDuration.Short
                     )
                     if (result == SnackbarResult.ActionPerformed) {
                         try {
                             store.undo(record)
+                            haptics.confirm()
+                            snackbar.showSnackbar(undone, duration = SnackbarDuration.Short)
                         } catch (_: SQLException) {
                             haptics.failure()
                             snackbar.currentSnackbarData?.dismiss()

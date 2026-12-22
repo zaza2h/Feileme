@@ -242,7 +242,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.import_zhengqi),
                     summary = stringResource(R.string.zhengqi_summary),
                     icon = { Icon(painterResource(R.drawable.ic_backup_file), null) },
-                    shape = SettingsBottomShape, onClick = actions.zhengqi
+                    shape = MaterialTheme.shapes.extraSmall, onClick = actions.zhengqi
+                )
+                SettingsRow(
+                    title = "备份与恢复",
+                    summary = "备份记录和偏好设置，或从备份文件恢复",
+                    icon = { Icon(painterResource(R.drawable.ic_backup_file), null) },
+                    shape = SettingsBottomShape, onClick = actions.backup
                 )
             }
         }

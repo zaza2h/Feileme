@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WaterMotionTest {
+    @Test fun redrawThrottleStopsDuringMotionAndReturnsAfterSettling() {
+        val motion = WaterMotion()
+        assertTrue(motion.settled)
+        motion.shake(4f)
+        assertTrue(!motion.settled)
+        motion.aim(.6f, .4f, false)
+        motion.advance(1f / 60)
+        assertTrue(!motion.settled)
+        repeat(240) { motion.advance(1f / 60) }
+        assertTrue(motion.settled)
+    }
+
     @Test fun motionRunsOnlyForVisibleAnimatedWater() {
         for (level in listOf(0f, .5f, 1f)) {
             assertEquals(false, needsOrbMotion(false, 0f, level))

@@ -32,3 +32,23 @@ internal fun recordIndexBands(dates: List<LocalDate>, today: LocalDate): List<In
         else IndexBand(band * BandDays, count, scores[band])
     }
 }
+
+// Each ten-day window contributes one step of the remaining weight.
+// Upper bounds include every occurrence on a repeated date.
+internal fun indexScoreTenths(sortedDays: LongArray, today: Long): Int {
+    fun through(day: Long): Int {
+        var low = 0
+        var high = sortedDays.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (sortedDays[mid] <= day) low = mid + 1 else high = mid
+        }
+        return low
+    }
+    val end = through(today)
+    var score = 0
+    for (age in DecayDays..HistoryDays step DecayDays) {
+        score += (end - through(today - age)) * WeightStepTenths
+    }
+    return score
+}

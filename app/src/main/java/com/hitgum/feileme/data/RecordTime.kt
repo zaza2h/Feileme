@@ -49,11 +49,13 @@ internal data class FeilemeRecord(
 }
 
 // Only count gaps whose endpoints are known and cannot have another event between them.
-internal fun completedGaps(records: List<FeilemeRecord>): List<Duration> {
+internal fun completedGaps(records: List<FeilemeRecord>): MutableList<Duration> {
     val result = mutableListOf<Duration>()
     var previous: Instant? = null
     var uncertainUntil = Instant.MIN
-    for (record in records.sortedBy { it.time }) {
+    val chronological = if ((1 until records.size).any { records[it].time < records[it - 1].time })
+        records.sortedBy { it.time } else records
+    for (record in chronological) {
         if (!record.exact) {
             uncertainUntil = maxOf(uncertainUntil, record.latestPossible)
             previous = null

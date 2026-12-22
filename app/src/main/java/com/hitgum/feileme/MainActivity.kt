@@ -28,8 +28,11 @@ import com.hitgum.feileme.feature.home.DefaultFillHours
 import com.hitgum.feileme.ui.theme.FeilemeTheme
 import com.hitgum.feileme.ui.theme.DisplaySettings
 import com.hitgum.feileme.ui.theme.LocalDisplaySettings
+import com.hitgum.feileme.data.RecordStore
+import com.hitgum.feileme.data.userPreferences
+import com.hitgum.feileme.data.configureBackup
+import com.hitgum.feileme.data.plan
 
-private const val PreferencesName = "feileme_preferences"
 private const val FillHoursKey = "water_fill_hours"
 private const val PredictiveBackKey = "predictive_back"
 private const val ThemeModeKey = "theme_mode"
@@ -37,7 +40,7 @@ private const val ThemeModeKey = "theme_mode"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val preferences = getSharedPreferences(PreferencesName, MODE_PRIVATE)
+        val preferences = userPreferences
         enableEdgeToEdge()
 
         val session by viewModels<LockSession>()
@@ -56,7 +59,29 @@ class MainActivity : ComponentActivity() {
         val zhengqi = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
             if (it != null) transfer().preview(it, fromZhengqi = true)
         }
+        val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+            if (it != null) transfer().backup(it)
+        }
+        val restoreBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+            if (it != null) transfer().inspect(it)
+        }
+        var showBackup by mutableStateOf(false)
+        fun schedule(uri: android.net.Uri?, keep: Int) {
+            try {
+                configureBackup(uri, keep)
+                android.widget.Toast.makeText(this, if (uri == null) "已关闭定期备份" else "已启用每日备份",
+                    android.widget.Toast.LENGTH_SHORT).show()
+                showBackup = false
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, "无法启用，请选择可读写的目录",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+            if (it != null) schedule(it, plan.getInt("pendingKeep", 7))
+        }
         val actions = TransferActions(
+            backup = { showBackup = true },
             open = { open.launch(arrayOf("*/*")) },
             zhengqi = { zhengqi.launch(arrayOf("*/*")) },
             export = { transfer().requestExport() }
@@ -95,12 +120,23 @@ class MainActivity : ComponentActivity() {
                         LocalHaptics provides haptics,
                         LocalDisplaySettings provides display
                     ) {
+                        if (showBackup) BackupDialog(
+                            choose = { keep ->
+                                plan.edit().putInt("pendingKeep", keep).apply()
+                                folder.launch(null)
+                            },
+                            update = ::schedule,
+                            close = { showBackup = false },
+                            save = { saveBackup.launch("飞了么-${LocalDate.now()}.flm") },
+                            restore = { restoreBackup.launch(arrayOf("*/*")) }
+                        )
                         activeTransfer?.let { transfer ->
                             TransferDialog(transfer) {
                                 create.launch("${getString(R.string.app_name)}-${LocalDate.now()}.csv")
                             }
                         }
                         FeilemeApp(
+                            store = remember { RecordStore.get(this@MainActivity) },
                             fillHours = fillHours,
                             onFillHoursChange = { hours ->
                                 fillHours = hours

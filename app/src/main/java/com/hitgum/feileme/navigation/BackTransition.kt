@@ -18,12 +18,13 @@ internal fun <T> rememberBackTransition(
     current: T,
     previous: T,
     predictive: Boolean,
+    enabled: Boolean = true,
     onCommit: () -> Unit
 ): Transition<T> {
     val state = remember { SeekableTransitionState(current) }
     val transition = rememberTransition(state, label = "In-page navigation")
     var progress by remember { mutableStateOf<Float?>(null) }
-    PredictiveBackHandler(enabled = current != previous) { events ->
+    PredictiveBackHandler(enabled = enabled && current != previous) { events ->
         try {
             events.collect { event ->
                 // Timeline and calendar apply their own fast-out easing after seeking.

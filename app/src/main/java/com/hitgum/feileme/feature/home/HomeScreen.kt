@@ -52,6 +52,8 @@ import com.hitgum.feileme.ui.components.FeilemeScreen
 import com.hitgum.feileme.ui.theme.FeilemeTheme
 import java.time.ZonedDateTime
 
+private const val TimelineHandoff = .35f
+
 @Composable
 internal fun HomeScreen(
     onRecord: () -> Unit,
@@ -73,8 +75,10 @@ internal fun HomeScreen(
     val fill = waterFill(current?.duration, fillHours)
     val diameter = (LocalConfiguration.current.screenHeightDp * .36f).coerceIn(156f, 296f).dp
     var expanded by remember { mutableStateOf(false) }
-    val timeline = rememberBackTransition(expanded, false, predictiveBack) { expanded = false }
-    val progress by timeline.animateFloat(transitionSpec = { tween(500) }, label = "Timeline") {
+    // A short trip to a neighbouring tab may leave this page composed.
+    LaunchedEffect(selected) { if (!selected) expanded = false }
+    val timeline = rememberBackTransition(expanded && selected, false, predictiveBack, enabled = selected) { expanded = false }
+    val animation = timeline.animateFloat(transitionSpec = { tween(500) }, label = "Timeline") {
         if (it) 1f else 0f
     }
     val action = stringResource(if (expanded) R.string.collapse_timeline else R.string.expand_timeline)
@@ -83,7 +87,13 @@ internal fun HomeScreen(
         itemSpacing = 0.dp, bottomPadding = 0.dp
     ) {
         item(key = "last-record", contentType = "overview") {
-            Layout(modifier = Modifier.fillParentMaxHeight().fillMaxWidth(), content = {
+            // Composition and measurement must agree on which children exist, even on reversal.
+            val progress = animation.value.coerceIn(0f, 1f)
+            val showTimeline = progress > TimelineHandoff
+            Layout(modifier = Modifier.fillMaxWidth(), content = {
+                // Measure the viewport separately. Applying fillParentMaxHeight to the
+                // layout itself also caps its height, hiding the button on short screens.
+                Spacer(Modifier.fillParentMaxHeight())
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(lerp(20.dp, 4.dp, progress))
@@ -93,7 +103,7 @@ internal fun HomeScreen(
                             .fillMaxWidth().aspectRatio(1f)
                             .clip(CircleShape)
                             .semantics { contentDescription = action }
-                            .clickable(role = Role.Button) { expanded = !expanded }
+                            .clickable(enabled = selected, role = Role.Button) { expanded = !expanded }
                     ) {
                         WaterOrb(fill, Modifier.matchParentSize(), flat = progress, selected = selected)
                         if (selected && !expanded && last != null && current?.estimated == false && reachedWeek(current.duration)) {
@@ -110,37 +120,37 @@ internal fun HomeScreen(
                     )
                 }
                 if (progress < 1f) {
-                    HomeOverview(current, longest, recordEnabled && !expanded, onRecord)
+                    HomeOverview(current, longest, recordEnabled && selected && !expanded && progress == 0f, onRecord)
                 }
-                if (progress > .25f) IndexTimeline(timelineBands.value)
+                if (showTimeline) IndexTimeline(timelineBands.value)
             }) { children, constraints ->
-                // The lazy item supplies the viewport as a minimum height. Allow tall
-                // overviews to scroll, but give the timeline its own bounded viewport.
                 // Animate the inset inside this item without rebuilding the outer list or app bar.
                 val bottom = lerp(32.dp, 0.dp, progress).roundToPx()
-                val viewport = (constraints.minHeight - bottom).coerceAtLeast(0)
+                val viewport = (children[0].measure(constraints).height - bottom).coerceAtLeast(0)
                 val loose = constraints.copy(minHeight = 0)
-                val header = children.first().measure(loose)
-                val overview = if (progress < 1f) children[1].measure(loose) else null
+                val header = children[1].measure(loose)
+                val overview = if (progress < 1f) children[2].measure(loose) else null
                 val inset = 12.dp.roundToPx()
                 val natural = header.height + (overview?.height ?: 0) + 2 * inset
                 val top = inset + lerp(((viewport - natural) / 2).coerceAtLeast(0), 0, progress)
                 val start = top + header.height + inset
                 val height = maxOf(viewport, lerp(natural, viewport, progress))
-                val list = if (progress > .25f) {
+                val list = if (showTimeline) {
                     children.last().measure(Constraints.fixed(constraints.maxWidth,
                         (height - start).coerceAtLeast(80.dp.roundToPx())))
                 } else null
-                layout(constraints.maxWidth, maxOf(height, start + (list?.height ?: 0)) + bottom) {
+                // Leave room for the undo snackbar at the end of a scrollable overview.
+                val clearance = lerp((natural - viewport).coerceIn(0, 40.dp.roundToPx()), 0, progress)
+                layout(constraints.maxWidth, maxOf(height, start + (list?.height ?: 0)) + bottom + clearance) {
                     header.placeRelative((constraints.maxWidth - header.width) / 2, top)
-                    if (progress < .35f) {
+                    if (progress < TimelineHandoff) {
                         overview?.placeRelativeWithLayer(0, top + header.height) {
-                            alpha = 1f - progress / .35f
+                            alpha = 1f - progress / TimelineHandoff
                             translationY = progress * 64.dp.toPx()
                         }
                     }
                     list?.placeRelativeWithLayer(0, start) {
-                        alpha = (progress - .25f) / .75f
+                        alpha = (progress - TimelineHandoff) / (1f - TimelineHandoff)
                         translationY = (1f - progress) * 32.dp.toPx()
                     }
                 }
