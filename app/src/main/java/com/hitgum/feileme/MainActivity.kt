@@ -9,6 +9,8 @@ import com.hitgum.feileme.feature.settings.*
 import java.time.LocalDate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
@@ -38,6 +40,12 @@ private const val PredictiveBackKey = "predictive_back"
 private const val ThemeModeKey = "theme_mode"
 
 class MainActivity : ComponentActivity() {
+    override fun onDestroy() {
+        // A new task must not replay a previous task's snackbar over its controls.
+        if (isFinishing) RecordStore.get(this).controller.dismissFeedback()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = userPreferences
@@ -65,13 +73,13 @@ class MainActivity : ComponentActivity() {
         val restoreBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
             if (it != null) transfer().inspect(it)
         }
-        var showBackup by mutableStateOf(false)
+        var showAutoBackup by mutableStateOf(false)
         fun schedule(uri: android.net.Uri?, keep: Int) {
             try {
                 configureBackup(uri, keep)
                 android.widget.Toast.makeText(this, if (uri == null) "已关闭定期备份" else "已启用每日备份",
                     android.widget.Toast.LENGTH_SHORT).show()
-                showBackup = false
+                showAutoBackup = false
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "无法启用，请选择可读写的目录",
                     android.widget.Toast.LENGTH_LONG).show()
@@ -81,13 +89,21 @@ class MainActivity : ComponentActivity() {
             if (it != null) schedule(it, plan.getInt("pendingKeep", 7))
         }
         val actions = TransferActions(
-            backup = { showBackup = true },
+            backup = { saveBackup.launch("飞了么-${LocalDate.now()}.flm") },
+            restore = { restoreBackup.launch(arrayOf("*/*")) },
+            autoBackup = { showAutoBackup = true },
             open = { open.launch(arrayOf("*/*")) },
             zhengqi = { zhengqi.launch(arrayOf("*/*")) },
             export = { transfer().requestExport() }
         )
 
+        val store = RecordStore.get(this)
+        val initialRevision = store.settingsRevision.value
         setContent {
+            val revision by store.settingsRevision.collectAsState()
+            LaunchedEffect(revision) {
+                if (revision != initialRevision) recreate()
+            }
             val haptics = rememberFeilemeHaptics(preferences)
             var predictiveBack by remember {
                 mutableStateOf(preferences.getBoolean(PredictiveBackKey, true))
@@ -120,15 +136,13 @@ class MainActivity : ComponentActivity() {
                         LocalHaptics provides haptics,
                         LocalDisplaySettings provides display
                     ) {
-                        if (showBackup) BackupDialog(
+                        if (showAutoBackup) AutoBackupDialog(
                             choose = { keep ->
                                 plan.edit().putInt("pendingKeep", keep).apply()
                                 folder.launch(null)
                             },
                             update = ::schedule,
-                            close = { showBackup = false },
-                            save = { saveBackup.launch("飞了么-${LocalDate.now()}.flm") },
-                            restore = { restoreBackup.launch(arrayOf("*/*")) }
+                            close = { showAutoBackup = false }
                         )
                         activeTransfer?.let { transfer ->
                             TransferDialog(transfer) {
@@ -136,7 +150,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         FeilemeApp(
-                            store = remember { RecordStore.get(this@MainActivity) },
+                            store = store,
                             fillHours = fillHours,
                             onFillHoursChange = { hours ->
                                 fillHours = hours

@@ -16,6 +16,7 @@ import com.hitgum.feileme.R
 object FeilemeRoutes {
     const val Main = "main"
     const val Settings = "settings"
+    const val DataManagement = "data-management"
     const val About = "about"
     const val Changelog = "changelog"
 }

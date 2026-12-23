@@ -27,7 +27,7 @@ internal class AppLock(
     val locked get() = options.enabled && !session.unlocked
     var message by mutableStateOf<String?>(null)
         private set
-    private var request: CancellationSignal? = null
+    private val request = AuthenticationRequest()
     private var autoPrompt = true
 
     override fun onStart(owner: LifecycleOwner) {
@@ -42,20 +42,18 @@ internal class AppLock(
     }
 
     override fun onResume(owner: LifecycleOwner) {
-        if (locked && autoPrompt && request == null) unlock()
+        if (locked && autoPrompt && !request.active) unlock()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         if (!activity.isChangingConfigurations) {
             session.background(SystemClock.elapsedRealtime())
-            autoPrompt = request == null
+            autoPrompt = !request.active
         }
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
-        val previous = request
-        request = null
-        previous?.cancel()
+        request.cancel()
     }
 
     fun unlock() {
@@ -86,7 +84,7 @@ internal class AppLock(
     }
 
     private fun authenticate(method: UnlockMethod, title: Int, onSuccess: () -> Unit) {
-        if (request != null) return
+        if (request.active) return
         message = null
         if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
             error(activity.getString(R.string.lock_setup_required))
@@ -101,26 +99,46 @@ internal class AppLock(
             error(activity.getString(R.string.lock_unavailable))
             return
         }
-        val signal = CancellationSignal()
-        request = signal
+        val signal = request.begin()
         val prompt = BiometricPrompt.Builder(activity)
             .setTitle(activity.getString(title))
             .setAllowedAuthenticators(allowed)
             .build()
         prompt.authenticate(signal, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                if (request !== signal) return
-                request = null
+                if (!request.complete(signal)) return
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                if (request !== signal) return
-                request = null
+                if (!request.complete(signal)) return
                 if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED &&
                     errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                 ) error(errString)
             }
         })
+    }
+}
+
+// A prompt belongs to one Activity. Ignore late callbacks after recreation.
+internal class AuthenticationRequest {
+    private var current: CancellationSignal? = null
+    val active get() = current != null
+
+    fun begin(): CancellationSignal {
+        check(!active)
+        return CancellationSignal().also { current = it }
+    }
+
+    fun complete(signal: CancellationSignal): Boolean {
+        if (current !== signal) return false
+        current = null
+        return true
+    }
+
+    fun cancel() {
+        val previous = current
+        current = null
+        previous?.cancel()
     }
 }

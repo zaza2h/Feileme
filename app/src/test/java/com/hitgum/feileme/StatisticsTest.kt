@@ -11,6 +11,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StatisticsTest {
+    @Test fun largeHistoryAcrossLocalMidnight() {
+        val midnight = LocalDate.of(2025, 1, 2)
+        val east = ZoneOffset.ofHours(8)
+        val start = midnight.atStartOfDay().toInstant(east).minusSeconds(25000)
+        val rows = List(50000) { FeilemeRecord(it.toLong(), start.plusSeconds(it.toLong())) }
+        val local = Statistics(rows, midnight, east)
+        assertEquals(50000, local.total)
+        assertEquals(25000, local.days[midnight])
+        assertEquals(25000, local.days[midnight.minusDays(1)])
+        assertEquals(50000, Statistics(rows, midnight, ZoneOffset.UTC).days[midnight.minusDays(1)])
+    }
+
     @Test fun recentActivityUsesThirtyLocalDaysAndOnlyKnownPeriods() {
         val recent = Statistics(listOf(
             record(30, 2), record(-1, 3), record(29, 18), record(0, 23),

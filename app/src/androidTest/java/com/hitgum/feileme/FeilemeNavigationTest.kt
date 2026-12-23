@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertIsSelected
 import com.hitgum.feileme.feature.settings.ReleaseStage
 import com.hitgum.feileme.feature.settings.parseChangelog
 import org.junit.Rule
@@ -28,6 +29,16 @@ import org.junit.Test
 class FeilemeNavigationTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun settingsSurviveRecreationAndBackground() {
+        compose.onNodeWithText(label(R.string.settings)).performClick()
+        compose.waitForIdle()
+        val scenario = compose.activityRule.scenario
+        scenario.recreate()
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithText(label(R.string.color_scheme)).assertIsDisplayed()
+    }
 
     @Test
     fun predictiveSlideLeavesRoomForReleaseAndReversesOnCancel() {
@@ -115,11 +126,18 @@ class FeilemeNavigationTest {
     @Test
     fun statisticsUpdatesTheEmptyStateForTheSelectedDistribution() {
         compose.onNodeWithText(label(R.string.nav_statistics)).performClick()
+        compose.onNodeWithText(label(R.string.record_undone)).assertDoesNotExist()
         val title = hasText(label(R.string.nav_statistics))
         val list = compose.onNode(hasScrollToIndexAction() and hasAnySibling(title or hasAnyDescendant(title)))
-        list.performScrollToNode(hasText(label(R.string.hour_distribution)))
-        compose.onNodeWithText(label(R.string.hour_distribution)).performClick()
+        // Scroll past the chip so the bottom bar cannot intercept it during a tab transition.
+        list.performScrollToNode(hasText(label(R.string.weekday_empty)))
+        compose.onNodeWithText(label(R.string.weekday_empty)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.hour_distribution)).assertIsDisplayed()
+            .performClick().assertIsSelected()
         list.performScrollToNode(hasText(label(R.string.hour_empty)))
+        compose.onNodeWithText(label(R.string.hour_empty)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.weekday_distribution)).performClick().assertIsSelected()
+        compose.onNodeWithText(label(R.string.hour_distribution)).performClick().assertIsSelected()
         compose.onNodeWithText(label(R.string.hour_empty)).assertIsDisplayed()
     }
 
@@ -171,8 +189,7 @@ class FeilemeNavigationTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
-        val versionLabel = compose.activity.getString(R.string.version_label, BuildConfig.VERSION_NAME)
-        compose.onNodeWithText(versionLabel).assertIsDisplayed()
+        compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.changelog)).performClick()
         compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
         val assets = compose.activity.assets
@@ -200,7 +217,7 @@ class FeilemeNavigationTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(latest.changes.last()))
         compose.onNodeWithText(latest.changes.last()).assertIsDisplayed()
         compose.onNodeWithContentDescription(label(R.string.back)).performClick()
-        compose.onNodeWithText(versionLabel).assertIsDisplayed()
+        compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
     }
 
     private fun label(@StringRes id: Int): String = compose.activity.getString(id)

@@ -2,6 +2,8 @@ package com.hitgum.feileme
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -47,6 +49,50 @@ class InteractionTest {
     @After fun close() {
         store.close()
         app.deleteDatabase(name)
+    }
+
+    @Test fun rapidSaveUsesOneRequestAndUndoSurvivesTabSwitch() {
+        val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, java.time.ZoneOffset.UTC, 2)
+        compose.runOnIdle {
+            store.controller.save(edit)
+            store.controller.save(edit.copy())
+        }
+        compose.waitUntil(5000) { store.controller.feedback.value != null }
+        assertEquals(2, store.records.value!!.size)
+        tap(R.string.settings)
+        compose.runOnIdle {
+            store.controller.finish(checkNotNull(store.controller.feedback.value), true)
+        }
+        compose.waitUntil(5000) { store.records.value!!.isEmpty() }
+    }
+
+    @Test fun repeatedSettingsClicksOnlyNavigateOneLevel() {
+        fun doubleClick(node: SemanticsNodeInteraction) {
+            // Dispatch both clicks before Compose can remove the outgoing page.
+            node.performSemanticsAction(SemanticsActions.OnClick) { click ->
+                click()
+                click()
+            }
+        }
+        fun openTwice(id: Int) {
+            compose.onNode(hasScrollToIndexAction() and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .performScrollToNode(hasText(app.getString(id)))
+            doubleClick(text(id))
+        }
+        tap(R.string.settings)
+        openTwice(R.string.data_management)
+        text(R.string.backup_now).assertIsDisplayed()
+        described(R.string.back).performClick()
+        described(R.string.back).assertDoesNotExist()
+        openTwice(R.string.about)
+        openTwice(R.string.changelog)
+        described(R.string.back).performClick()
+        text(R.string.about).assertIsDisplayed()
+        doubleClick(described(R.string.back))
+        described(R.string.back).assertDoesNotExist()
+        openTwice(R.string.about)
+        text(R.string.about_app_summary).assertIsDisplayed()
     }
 
     @Test fun timelineMovesContinuouslyAndDoesNotCoverTheRecordButton() {

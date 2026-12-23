@@ -95,11 +95,13 @@ internal data class Backup(val records: List<FeilemeRecord>, val settings: Map<S
 
 internal val Context.userPreferences get() = getSharedPreferences("feileme_preferences", Context.MODE_PRIVATE)
 
+internal fun SharedPreferences.backupSettings() =
+    all.filterKeys { it in backupKeys }.mapValues { requireNotNull(it.value) }
+
 internal suspend fun Context.writeBackup(uri: Uri, store: RecordStore) {
-    val settings = userPreferences.all.filterKeys { it in backupKeys }.mapValues { requireNotNull(it.value) }
-    val snapshot = Backup(store.load(), settings)
+    val snapshot = store.snapshot()
     val bytes = snapshot.encode()
     checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
     val verified = checkNotNull(contentResolver.openInputStream(uri)).use { Backup.read(it) }
-    check(verified.settings == settings && verified.records == snapshot.records.map { it.copy(id = 0) })
+    check(verified.settings == snapshot.settings && verified.records == snapshot.records.map { it.copy(id = 0) })
 }

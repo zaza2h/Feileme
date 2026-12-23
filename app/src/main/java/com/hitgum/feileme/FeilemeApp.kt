@@ -1,41 +1,19 @@
 package com.hitgum.feileme
 
-import android.database.SQLException
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hitgum.feileme.data.ReadFailure
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -51,8 +29,6 @@ import com.hitgum.feileme.navigation.FeilemeNavHost
 import com.hitgum.feileme.navigation.FeilemeTopLevelDestination
 import com.hitgum.feileme.ui.components.MediumWindowWidthDp
 import com.hitgum.feileme.ui.components.LocalHaptics
-import java.time.Instant
-import kotlinx.coroutines.launch
 
 private const val MediumWindowHeightDp = 480
 
@@ -71,79 +47,90 @@ internal fun FeilemeApp(
     val navController = rememberNavController()
     var selectedTab by rememberSaveable { mutableStateOf(FeilemeTopLevelDestination.Home) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val haptics = LocalHaptics.current
+    val controller = store.controller
     val records by store.records.collectAsState()
-    var saving by remember { mutableStateOf(false) }
-    val recordSaved = stringResource(R.string.record_saved)
-    val edited = stringResource(R.string.record_edited)
-    val undone = stringResource(R.string.record_undone)
-    val undo = stringResource(R.string.record_undo)
-    val loadFailed = stringResource(R.string.record_load_failed)
-    val saveFailed = stringResource(R.string.record_save_failed)
-    val undoFailed = stringResource(R.string.record_undo_failed)
-
-    LaunchedEffect(store) {
-        try {
-            store.load()
-        } catch (_: SQLException) {
-            snackbar.showSnackbar(loadFailed)
+    val error by store.readFailure.collectAsState()
+    val saving by controller.saving.collectAsState()
+    val feedback by controller.feedback.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, controller) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) controller.refresh()
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
-    FeilemeNavHost(
-        fillHours = fillHours,
-        onFillHoursChange = onFillHoursChange,
-        navController = navController,
-        selectedTab = selectedTab,
-        onTabSelected = { selectedTab = it },
-        records = records.orEmpty(),
-        recordEnabled = records != null && !saving,
-        snackbar = snackbar,
-        onRecordRequest = { edit ->
-            if (!saving && edit.time <= Instant.now()) {
-                saving = true
-                scope.launch {
-                    val record = try {
-                        store.edit(edit)
-                    } catch (_: SQLException) {
-                        null
-                    } finally {
-                        saving = false
-                    }
-                    snackbar.currentSnackbarData?.dismiss()
-                    if (record == null) {
-                        haptics.failure()
-                        snackbar.showSnackbar(saveFailed)
-                        return@launch
-                    }
-                    haptics.record()
-                    val result = snackbar.showSnackbar(
-                        message = if (edit.changes == null) recordSaved else edited,
-                        actionLabel = undo,
-                        duration = SnackbarDuration.Short
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        try {
-                            store.undo(record)
-                            haptics.confirm()
-                            snackbar.showSnackbar(undone, duration = SnackbarDuration.Short)
-                        } catch (_: SQLException) {
-                            haptics.failure()
-                            snackbar.currentSnackbarData?.dismiss()
-                            snackbar.showSnackbar(undoFailed)
-                        }
-                    }
-                }
+    if (records == null || error == ReadFailure.Recovery) {
+        Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.safeDrawingPadding(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                if (error == null) CircularProgressIndicator()
+                else ReadWarning(if (error == ReadFailure.Recovery)
+                    "上次恢复未完成，安全副本已保留。写入已暂停，请重试回滚。"
+                    else "无法读取本地记录，请重试。", controller::refresh)
             }
-        },
-        themeMode = themeMode,
-        onThemeModeChange = onThemeModeChange,
-        predictiveBack = predictiveBack,
-        onPredictiveBackChange = onPredictiveBackChange,
-        palette = palette,
-        onPaletteChange = onPaletteChange
-    )
+        }
+        return
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(feedback, error) {
+        val result = feedback ?: return@LaunchedEffect
+        if (error != null) return@LaunchedEffect
+        val label = when {
+            result.failed -> "重试"
+            result.change != null -> context.getString(R.string.record_undo)
+            else -> null
+        }
+        val message = when {
+            result.failed && result.edit == null -> R.string.record_undo_failed
+            result.failed -> R.string.record_save_failed
+            result.edit == null -> R.string.record_undone
+            result.edit.changes == null -> R.string.record_saved
+            else -> R.string.record_edited
+        }
+        when {
+            result.failed -> haptics.failure()
+            result.edit == null -> haptics.confirm()
+            else -> haptics.record()
+        }
+        val action = snackbar.showSnackbar(context.getString(message), label,
+            duration = if (result.failed) SnackbarDuration.Long else SnackbarDuration.Short)
+        controller.finish(result, action == SnackbarResult.ActionPerformed)
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (error != null) Box(Modifier.statusBarsPadding()) {
+            ReadWarning("读取失败，显示上次结果。已暂停记录写入。", controller::refresh)
+        }
+        FeilemeNavHost(
+            fillHours = fillHours,
+            onFillHoursChange = onFillHoursChange,
+            navController = navController,
+            selectedTab = selectedTab,
+            onTabSelected = { selectedTab = it },
+            records = records.orEmpty(),
+            recordEnabled = error == null && !saving,
+            snackbar = snackbar,
+            onRecordRequest = controller::save,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
+            predictiveBack = predictiveBack,
+            onPredictiveBackChange = onPredictiveBackChange,
+            palette = palette,
+            onPaletteChange = onPaletteChange
+        )
+    }
+}
+
+@Composable
+private fun ReadWarning(message: String, retry: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = retry) { Text("重试") }
+        }
+    }
 }
 
 // The navigation chrome belongs to the main destination, so it remains in

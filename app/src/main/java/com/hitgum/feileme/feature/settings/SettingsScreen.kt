@@ -79,7 +79,8 @@ fun SettingsScreen(
     onPredictiveBackChange: (Boolean) -> Unit,
     palette: PaletteSettings,
     onPaletteChange: (PaletteSettings) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenData: () -> Unit = {}
 ) {
     val display = LocalDisplaySettings.current
     var showAccent by rememberSaveable { mutableStateOf(false) }
@@ -147,6 +148,16 @@ fun SettingsScreen(
                 )
             }
         }
+        item(key = "water-orb", contentType = "settings-group") {
+            SettingsGroup(stringResource(R.string.water_orb)) {
+                SettingsRow(
+                    title = stringResource(R.string.fill_time),
+                    icon = { Icon(painterResource(R.drawable.ic_drop), contentDescription = null) },
+                    value = stringResource(R.string.fill_value, fillHours),
+                    onClick = { showFillTime = true }
+                )
+            }
+        }
         item(key = "stats-display", contentType = "settings-group") {
             SettingsGroup(stringResource(R.string.stats_display)) {
                 SettingsSwitchRow(
@@ -187,7 +198,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.app_lock),
                     summary = stringResource(R.string.app_lock_summary),
                     icon = { Icon(Icons.Rounded.Lock, null) },
-                    shape = if (lock.enabled) SettingsTopShape else MaterialTheme.shapes.large,
+                    shape = SettingsTopShape,
                     checked = lock.enabled,
                     onChange = { change(lock.copy(enabled = it)) }
                 )
@@ -204,67 +215,28 @@ fun SettingsScreen(
                     ChoiceRow(
                         title = stringResource(R.string.lock_delay),
                         icon = { Icon(painterResource(R.drawable.ic_clock), null) },
-                        shape = SettingsBottomShape,
+                        shape = MaterialTheme.shapes.extraSmall,
                         current = lock.delay,
                         options = LockDelay.entries,
                         label = { stringResource(it.label) },
                         onSelect = { change(lock.copy(delay = it)) }
                     )
                 }
-            }
-        }
-        item(key = "water-orb", contentType = "settings-group") {
-            SettingsGroup(stringResource(R.string.water_orb)) {
                 SettingsRow(
-                    title = stringResource(R.string.fill_time),
-                    icon = { Icon(painterResource(R.drawable.ic_drop), contentDescription = null) },
-                    value = stringResource(R.string.fill_value, fillHours),
-                    onClick = { showFillTime = true }
-                )
-            }
-        }
-        item(key = "data", contentType = "settings-group") {
-            val actions = LocalTransfer.current
-            SettingsGroup(stringResource(R.string.data_management)) {
-                SettingsRow(
-                    title = stringResource(R.string.export_records),
-                    summary = stringResource(R.string.export_summary),
-                    icon = { Icon(painterResource(R.drawable.ic_export), null) },
-                    shape = SettingsTopShape, onClick = actions.export
-                )
-                SettingsRow(
-                    title = stringResource(R.string.import_records),
-                    summary = stringResource(R.string.import_summary),
-                    icon = { Icon(painterResource(R.drawable.ic_import), null) },
-                    shape = MaterialTheme.shapes.extraSmall, onClick = actions.open
-                )
-                SettingsRow(
-                    title = stringResource(R.string.import_zhengqi),
-                    summary = stringResource(R.string.zhengqi_summary),
+                    title = stringResource(R.string.data_management),
+                    summary = stringResource(R.string.data_management_summary),
                     icon = { Icon(painterResource(R.drawable.ic_backup_file), null) },
-                    shape = MaterialTheme.shapes.extraSmall, onClick = actions.zhengqi
-                )
-                SettingsRow(
-                    title = "备份与恢复",
-                    summary = "备份记录和偏好设置，或从备份文件恢复",
-                    icon = { Icon(painterResource(R.drawable.ic_backup_file), null) },
-                    shape = SettingsBottomShape, onClick = actions.backup
+                    shape = SettingsBottomShape,
+                    onClick = onOpenData
                 )
             }
         }
         item(key = "app-information", contentType = "settings-group") {
             SettingsGroup(stringResource(R.string.app_information)) {
                 SettingsRow(
-                    title = stringResource(R.string.local_only),
-                    icon = { Icon(painterResource(R.drawable.ic_device), null) },
-                    summary = stringResource(R.string.local_only_summary),
-                    shape = SettingsTopShape
-                )
-                SettingsRow(
                     title = stringResource(R.string.about),
                     icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                     summary = stringResource(R.string.about_summary),
-                    shape = SettingsBottomShape,
                     onClick = onOpenAbout
                 )
             }

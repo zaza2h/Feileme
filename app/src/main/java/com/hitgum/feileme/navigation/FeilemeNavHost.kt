@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.hitgum.feileme.ui.theme.PaletteSettings
@@ -29,12 +30,22 @@ import com.hitgum.feileme.feature.home.gapHistory
 import com.hitgum.feileme.feature.calendar.dailyCounts
 import com.hitgum.feileme.feature.statistics.Statistics
 import com.hitgum.feileme.feature.settings.AboutScreen
+import com.hitgum.feileme.feature.settings.DataManagementScreen
 import com.hitgum.feileme.feature.settings.ChangelogScreen
 import com.hitgum.feileme.feature.settings.SettingsScreen
 import com.hitgum.feileme.feature.statistics.StatisticsScreen
 import java.time.Instant
 
 private const val SlideDurationMillis = 240
+
+// The outgoing screen can still receive taps while the new screen slides in.
+private fun NavHostController.navigateFrom(source: NavBackStackEntry, route: String) {
+    if (currentBackStackEntry === source) navigate(route) { launchSingleTop = true }
+}
+
+private fun NavHostController.backFrom(source: NavBackStackEntry) {
+    if (currentBackStackEntry === source) navigateUp()
+}
 
 @Composable
 internal fun FeilemeNavHost(
@@ -82,7 +93,7 @@ internal fun FeilemeNavHost(
             slideOutOfContainer(SlideDirection.End, tween(SlideDurationMillis, easing = BackSlideEasing))
         }
     ) {
-        composable(FeilemeRoutes.Main) {
+        composable(FeilemeRoutes.Main) { entry ->
             val currentTime = pageTime(tab, homeRecords)
             // Capture immutable inputs, not the changing navigation states, for background work.
             val snapshot = currentRecords
@@ -118,7 +129,8 @@ internal fun FeilemeNavHost(
                             onPredictiveBackChange = { changePreview(it) },
                             fillHours = currentFillHours,
                             onFillHoursChange = { changeFillHours(it) },
-                            onOpenAbout = { navController.navigate(FeilemeRoutes.About) },
+                            onOpenData = { navController.navigateFrom(entry, FeilemeRoutes.DataManagement) },
+                            onOpenAbout = { navController.navigateFrom(entry, FeilemeRoutes.About) },
                             themeMode = currentThemeMode,
                             onThemeModeChange = { changeThemeMode(it) },
                             palette = currentPalette,
@@ -128,17 +140,20 @@ internal fun FeilemeNavHost(
                 }
             }
         }
-        composable(FeilemeRoutes.About) {
+        composable(FeilemeRoutes.DataManagement) { entry ->
+            DataManagementScreen(enabled = canRecord, onBack = { navController.backFrom(entry) }, modifier = detailInsets())
+        }
+        composable(FeilemeRoutes.About) { entry ->
             PlainBackWhenDisabled(previewEnabled, navController)
             AboutScreen(
                 modifier = detailInsets(),
-                onBack = navController::navigateUp,
-                onOpenChangelog = { navController.navigate(FeilemeRoutes.Changelog) }
+                onBack = { navController.backFrom(entry) },
+                onOpenChangelog = { navController.navigateFrom(entry, FeilemeRoutes.Changelog) }
             )
         }
-        composable(FeilemeRoutes.Changelog) {
+        composable(FeilemeRoutes.Changelog) { entry ->
             PlainBackWhenDisabled(previewEnabled, navController)
-            ChangelogScreen(onBack = navController::navigateUp, modifier = detailInsets())
+            ChangelogScreen(onBack = { navController.backFrom(entry) }, modifier = detailInsets())
         }
     }
 }

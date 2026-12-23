@@ -6,6 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,13 +18,19 @@ import com.hitgum.feileme.feature.settings.FillTimeDialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import com.hitgum.feileme.feature.settings.RetentionControl
 import com.hitgum.feileme.feature.lock.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hitgum.feileme.feature.settings.SettingsScreen
+import com.hitgum.feileme.feature.settings.AboutScreen
+import com.hitgum.feileme.feature.settings.DataManagementScreen
 import com.hitgum.feileme.ui.components.FeilemeHaptics
 import com.hitgum.feileme.ui.components.Haptic
 import com.hitgum.feileme.ui.components.LocalHaptics
@@ -105,15 +114,123 @@ class SettingsScreenTest {
         }
     }
 
-    @Test fun importAndExportTriggerSeparateActions() {
+    @Test fun rocketLaunchRequiresSevenConsecutiveTapsAndResets() {
+        val events = mutableListOf<Haptic>()
+        val haptics = FeilemeHaptics(perform = { events.add(it) })
+        compose.setContent {
+            CompositionLocalProvider(LocalHaptics provides haptics) {
+                FeilemeTheme(dynamicColor = false) { AboutScreen({}, {}) }
+            }
+        }
+        val logo = compose.onNodeWithContentDescription("飞了么图标")
+        val success = compose.onNodeWithText("起飞成功！")
+        val clock = compose.mainClock
+        clock.autoAdvance = false
+        try {
+            logo.performClick()
+            clock.advanceTimeBy(1100)
+            repeat(6) { logo.performClick() }
+            clock.advanceTimeBy(80)
+            success.assertDoesNotExist()
+            logo.performClick()
+            clock.advanceTimeBy(400)
+            success.assertIsDisplayed()
+            logo.assertIsNotEnabled()
+            clock.advanceTimeBy(1800)
+            success.assertDoesNotExist()
+            assertEquals(List(7) { Haptic.Tick } + Haptic.Confirm, events)
+        } finally {
+            clock.autoAdvance = true
+        }
+    }
+
+    @Test fun aboutShowsPrivacyAndLicensesSeparately() {
+        var opened = false
+        val links = mutableListOf<String>()
+        val handler = object : UriHandler {
+            override fun openUri(uri: String) { links.add(uri) }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides handler) {
+                FeilemeTheme(dynamicColor = false) {
+                    AboutScreen(onBack = {}, onOpenChangelog = { opened = true })
+                }
+            }
+        }
+        fun open(label: String) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performClick()
+        }
+        open("隐私说明")
+        compose.onNodeWithText("本地存储").assertIsDisplayed()
+        compose.onNodeWithText("应用锁").assertExists()
+        compose.onNodeWithText("关闭").performClick()
+        open("开源许可")
+        compose.onNodeWithText("GPL-3.0-only").performScrollTo().performClick()
+        compose.onNodeWithText("品牌声明").assertExists()
+        compose.onNodeWithText("GNU GENERAL PUBLIC LICENSE", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("查看完整协议").performClick()
+        compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(
+            hasText("GNU GENERAL PUBLIC LICENSE", substring = true)
+        )
+        compose.onNodeWithText("返回").performClick()
+        compose.onNodeWithText("项目开源协议").assertIsDisplayed()
+        compose.onNodeWithText("返回").performClick()
+        compose.runOnIdle { assertTrue(links.isEmpty()) }
+        compose.onNodeWithText("Apache License 2.0").performScrollTo().performClick()
+        compose.onNodeWithText("MaterialKolor").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("https://www.apache.org/licenses/LICENSE-2.0",
+                "https://github.com/jordond/materialkolor/blob/master/LICENSE"), links)
+        }
+        compose.onNodeWithText("关闭").performClick()
+        open("下载最新版本")
+        compose.runOnIdle { assertEquals("https://github.com/zaza2h/Hitgum/releases", links.last()) }
+        open("更新日志")
+        compose.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test fun retentionStepsRespectLimitsAndHaptics() {
+        val count = mutableIntStateOf(2)
+        val events = mutableListOf<Haptic>()
+        val haptics = FeilemeHaptics(perform = { events.add(it) })
+        compose.setContent {
+            CompositionLocalProvider(LocalHaptics provides haptics) {
+                FeilemeTheme(dynamicColor = false) { RetentionControl(count) }
+            }
+        }
+        val minus = compose.onNodeWithContentDescription("减少保留份数")
+        val plus = compose.onNodeWithContentDescription("增加保留份数")
+        minus.performClick()
+        minus.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("1 份").assertIsDisplayed()
+        compose.runOnIdle { count.intValue = 29 }
+        plus.performClick()
+        plus.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("30 份").assertIsDisplayed()
+        compose.runOnIdle { haptics.change(false) }
+        minus.performClick()
+        compose.runOnIdle {
+            assertEquals(29, count.intValue)
+            assertEquals(listOf(Haptic.Tick, Haptic.Tick), events)
+        }
+    }
+
+    @Test fun dataManagementRoutesAllSixActions() {
         val actions = mutableListOf<String>()
+        val showData = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalTransfer provides TransferActions(
                 open = { actions.add("import") }, export = { actions.add("export") },
-                zhengqi = { actions.add("zhengqi") }
+                zhengqi = { actions.add("zhengqi") },
+                backup = { actions.add("backup") },
+                autoBackup = { actions.add("auto") },
+                restore = { actions.add("restore") }
             )) {
                 FeilemeTheme(dynamicColor = false) {
-                    SettingsScreen(
+                    if (showData.value) DataManagementScreen(onBack = { showData.value = false })
+                    else SettingsScreen(
+                        onOpenData = { showData.value = true },
                         fillHours = 1, onFillHoursChange = {}, onOpenAbout = {},
                         themeMode = ThemeMode.SYSTEM, onThemeModeChange = {},
                         predictiveBack = true, onPredictiveBackChange = {},
@@ -122,11 +239,11 @@ class SettingsScreenTest {
                 }
             }
         }
-        for (title in listOf("导出记录", "导入记录", "从正气导入")) {
+        for (title in listOf("数据管理", "立即备份", "自动备份", "恢复备份", "导出 CSV", "导入 CSV", "从正气导入")) {
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(title))
             compose.onNodeWithText(title).performClick()
         }
-        compose.runOnIdle { assertEquals(listOf("export", "import", "zhengqi"), actions) }
+        compose.runOnIdle { assertEquals(listOf("backup", "auto", "restore", "export", "import", "zhengqi"), actions) }
     }
 
     @Test fun privacyOptionsOnlyChangeAfterConfirmation() {
@@ -160,6 +277,9 @@ class SettingsScreenTest {
         compose.onNodeWithText("5 分钟后").performClick()
         compose.runOnIdle { assertEquals(LockDelay.FIVE_MINUTES, pending?.delay) }
         compose.onNodeWithText("立即").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("数据管理"))
+        val lockBottom = compose.onNodeWithText("自动锁定").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(compose.onNodeWithText("数据管理").fetchSemanticsNode().boundsInRoot.top >= lockBottom)
     }
 
     @Test fun paletteSpecAlignsWithPaletteStyleAt360Dp() {

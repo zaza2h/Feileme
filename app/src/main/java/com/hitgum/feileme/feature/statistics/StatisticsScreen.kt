@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hitgum.feileme.R
@@ -146,8 +147,13 @@ private fun RecentSummary(recent: RecentActivity) {
         }
         Text(summary, style = MaterialTheme.typography.bodyLarge)
         recent.majority?.let { period ->
-            Caption(stringResource(R.string.recent_peak, recent.timed, recent.periods[period],
-                period * 6, period * 6 + 5))
+            Caption(stringResource(
+                R.string.recent_peak,
+                stringArrayResource(R.array.entry_periods)[period],
+                recent.timed,
+                recent.periods[period],
+                stringArrayResource(R.array.entry_period_ranges)[period]
+            ))
         }
     }
 }

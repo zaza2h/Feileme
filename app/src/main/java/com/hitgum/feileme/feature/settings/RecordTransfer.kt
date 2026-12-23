@@ -2,6 +2,11 @@ package com.hitgum.feileme.feature.settings
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -17,11 +22,13 @@ import kotlinx.coroutines.*
 import java.time.ZoneId
 
 internal data class TransferActions(val open: () -> Unit, val export: () -> Unit, val zhengqi: () -> Unit = {},
-    val backup: () -> Unit = {})
+    val backup: () -> Unit = {}, val autoBackup: () -> Unit = {}, val restore: () -> Unit = {})
 internal val LocalTransfer = staticCompositionLocalOf { TransferActions({}, {}) }
 
 internal sealed interface TransferState {
-    data class Restore(val backup: Backup, val added: Int, val range: String) : TransferState
+    data class Restore(val backup: Backup, val added: Int, val range: String,
+        val local: Backup, val records: Boolean = true, val settings: Boolean = true,
+        val changed: Boolean = false) : TransferState
     data object Busy : TransferState
     data object Export : TransferState
     data class Preview(val records: List<FeilemeRecord>, val added: Int, val byDayIn: ZoneId? = null) : TransferState
@@ -42,7 +49,11 @@ internal class RecordTransfer(app: Application, private val store: RecordStore) 
         return true
     }
 
-    fun dismiss() { state = null }
+    fun dismiss() { if (state != TransferState.Busy) state = null }
+
+    fun select(preview: TransferState.Restore) {
+        if (state is TransferState.Restore) state = preview
+    }
 
     private fun runTransfer(error: Int, task: suspend () -> TransferState) {
         if (state == TransferState.Busy) return
@@ -68,15 +79,30 @@ internal class RecordTransfer(app: Application, private val store: RecordStore) 
         val zone = ZoneId.systemDefault()
         val dates = backup.records.map { it.local(zone).toLocalDate() }
         val range = if (dates.isEmpty()) "无记录" else "${dates.min()} 至 ${dates.max()}"
-        TransferState.Restore(backup, missingRecords(store.load(), backup.records).size, range)
+        val local = try {
+            store.snapshot()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@runTransfer TransferState.Result(R.string.record_load_failed)
+        }
+        TransferState.Restore(backup, missingRecords(local.records, backup.records).size, range, local)
     }
 
-    fun restore(preview: TransferState.Restore) = runTransfer(R.string.merge_failure) {
-        val added = store.merge(preview.backup.records)
-        val saved = runCatching {
-            preview.backup.applyTo(getApplication<Application>().userPreferences)
-        }.getOrDefault(false)
-        TransferState.Result(if (saved) R.string.restore_done else R.string.restore_partial, added)
+    fun restore(preview: TransferState.Restore) {
+        if (state !== preview || !(preview.records || preview.settings)) return
+        runTransfer(R.string.restore_uncertain) {
+            when (val result = store.restore(preview.backup, preview.local, preview.records, preview.settings)) {
+                is RestoreOutcome.Changed -> preview.copy(local = result.local, added = result.count, changed = true)
+                RestoreOutcome.NoSpace -> TransferState.Result(R.string.restore_space)
+                RestoreOutcome.Failed -> TransferState.Result(R.string.restore_failed)
+                is RestoreOutcome.Done -> TransferState.Result(when {
+                    !preview.records -> R.string.restore_settings
+                    !preview.settings -> R.string.restore_records
+                    else -> R.string.restore_done
+                }, result.count)
+            }
+        }
     }
 
     fun requestExport() = runTransfer(R.string.export_failure) {
@@ -134,12 +160,7 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
         )
         return
     }
-    val activity = androidx.activity.compose.LocalActivity.current
-    fun close() {
-        transfer.dismiss()
-        if (state is TransferState.Result &&
-            state.message in listOf(R.string.restore_done, R.string.restore_partial)) activity?.recreate()
-    }
+    fun close() = transfer.dismiss()
     val title = when (state) {
         is TransferState.Restore -> R.string.restore_title
         TransferState.Export -> R.string.export_records
@@ -151,8 +172,10 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
         title = { Text(stringResource(title)) },
         text = {
             val message = when (state) {
-                is TransferState.Restore -> stringResource(R.string.restore_preview,
-                    state.range, state.backup.records.size, state.added)
+                is TransferState.Restore -> {
+                    RestoreOptions(state, transfer::select)
+                    return@AlertDialog
+                }
                 TransferState.Export -> stringResource(R.string.export_warning)
                 is TransferState.Preview -> if (state.byDayIn != null) {
                     val zw = remember(state) { state.records.count { it.type == RecordType.MASTURBATION } }
@@ -173,7 +196,9 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
         },
         confirmButton = {
             when (state) {
-                is TransferState.Restore -> TextButton(onClick = { transfer.restore(state) }) {
+                is TransferState.Restore -> TextButton(
+                    enabled = state.records || state.settings, onClick = { transfer.restore(state) }
+                ) {
                     Text("确认恢复")
                 }
                 TransferState.Export -> TextButton(onClick = {
@@ -187,4 +212,36 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
             }
         }
     )
+}
+
+private val preferenceLabels = mapOf(
+    "predictive_back" to "预测性返回", "pure_black" to "纯黑背景", "show_level" to "等级",
+    "show_experience" to "经验值", "haptic_feedback" to "触感反馈", "dynamic_color" to "动态取色",
+    "water_fill_hours" to "水球充满时间", "accent_rgb" to "主题色", "recent_accents" to "最近使用的颜色",
+    "palette_style" to "配色风格", "palette_spec" to "配色规范", "theme_mode" to "主题模式"
+)
+
+@Composable
+private fun RestoreOptions(state: TransferState.Restore, select: (TransferState.Restore) -> Unit) {
+    @Composable fun option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = change),
+            verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked, null, Modifier.size(48.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (state.changed) Text("本机数据已变化，请重新确认。", color = MaterialTheme.colorScheme.error)
+        option("合并记录", state.records) { select(state.copy(records = it)) }
+        val count = if (state.records) state.added else 0
+        Text("${state.range}，新增 $count 条，跳过 ${state.backup.records.size - count} 条。保留本机记录。")
+        option("恢复偏好设置", state.settings) { select(state.copy(settings = it)) }
+        if (state.settings) {
+            val changes = preferenceLabels.filterKeys { state.local.settings[it] != state.backup.settings[it] }
+            Text(if (changes.isEmpty()) "偏好设置相同。" else "将替换" + changes.map { (key, label) ->
+                if (key in state.backup.settings) label else "$label（重置为默认）"
+            }.joinToString("、") + "。")
+        }
+        Text("应用锁和自动备份计划保持不变。")
+    }
 }

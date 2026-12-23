@@ -81,11 +81,36 @@
     </string-array>
     <string name="color_scheme_feileme">默认蓝</string>
     <string name="data_and_privacy">数据与隐私</string>
-    <string name="local_only">默认保存在本机</string>
-    <string name="local_only_summary">不需要账号，不申请网络权限，不参与系统备份</string>
+    <string name="privacy_open_source">隐私与开源</string>
+    <string name="privacy_notice">隐私说明</string>
+    <string name="library_licenses">开源许可</string>
+    <string name="project_license">项目开源协议</string>
+    <string name="project_license_summary">你可以使用、学习、修改和分发本项目的代码，也可以用于商业用途。\n\n分发修改版时，须遵循 GPL 第 3 版，并按协议提供对应的源代码。</string>
+    <string name="brand_notice">品牌声明</string>
+    <string name="brand_notice_summary">「飞了么」的名称与 Logo 保留相关权利。未经授权，发布修改版时请更换应用名称和图标。</string>
+    <string name="read_full_license">查看完整协议</string>
+    <string name="open_license">在外部打开许可原文</string>
+    <string name="project_home">GitHub 项目主页</string>
+    <string name="no_browser">无法打开链接，请检查是否安装了浏览器</string>
+    <string-array name="privacy_topics">
+        <item>本地存储</item>
+        <item>网络访问</item>
+        <item>备份与导出</item>
+        <item>数据删除</item>
+        <item>应用锁</item>
+    </string-array>
+    <string-array name="privacy_details">
+        <item>无需注册账号。记录和偏好设置默认保存在本机，应用已关闭系统备份。</item>
+        <item>飞了么不申请网络权限，也不会主动上传记录。网页链接由浏览器或其他应用打开。</item>
+        <item>备份和导出的文件未加密，请保存在私人文件夹。若选择云盘，文件可能由云盘服务同步。</item>
+        <item>卸载应用或清除应用数据会删除应用内的记录和设置。另存的备份和导出文件需自行删除。</item>
+        <item>身份验证由系统完成。飞了么只接收验证结果，不会读取或保存指纹和锁屏密码。</item>
+    </string-array>
     <string name="about">关于</string>
-    <string name="about_summary">查看应用信息与版本记录</string>
+    <string name="about_summary">版本信息、更新日志和隐私说明</string>
     <string name="about_app_summary">本地优先的个人记录工具</string>
+    <string name="about_logo">飞了么图标</string>
+    <string name="rocket_launched">起飞成功！</string>
     <string name="version_label">当前版本 %1$s</string>
     <string name="changelog">更新日志</string>
     <string name="changelog_summary">查看每个版本的更新内容</string>
@@ -170,9 +195,9 @@
     <string name="record_index_contribution">+%1$.1f</string>
     <string name="recent_summary">近期汇总</string>
     <string name="recent_activity">近期状态</string>
-    <string name="recent_single_days">近 30 天共记录 %1$d 次，单日最多 1 次。</string>
-    <string name="recent_repeat_days">近 30 天的记录分布在 %1$d 天，其中 %2$d 天有多次记录。</string>
-    <string name="recent_peak">在已知时段的 %1$d 次记录中，%2$d 次集中在 %3$02d:00–%4$02d:59。</string>
+    <string name="recent_single_days">近 30 天起飞了 %1$d 次，每天最多 1 次。</string>
+    <string name="recent_repeat_days">近 30 天有 %1$d 天起飞了，其中 %2$d 天起飞了不止一次。</string>
+    <string name="recent_peak">你更常在%1$s起飞，%2$d 次中有 %3$d 次在 %4$s。</string>
     <string name="today">今天</string>
     <string name="last_seven_days">近 7 天</string>
     <string name="last_thirty_days">近 30 天</string>
@@ -216,9 +241,17 @@
     <string name="fill_increase">增加一小时</string>
     <string name="fill_save">保存</string>
     <string name="data_management">数据管理</string>
-    <string name="export_records">导出记录</string>
+    <string name="data_management_summary">备份与恢复、导入与导出</string>
+    <string name="backup_group">备份与恢复</string>
+    <string name="backup_now">立即备份</string>
+    <string name="backup_summary">保存记录（最多 5 万条）和常用偏好，不含应用锁和备份计划。文件未加密，请保存在私人目录。</string>
+    <string name="auto_backup">自动备份</string>
+    <string name="auto_backup_summary">设置每日备份的目录和保留份数</string>
+    <string name="restore_summary">选择合并记录、恢复偏好设置或同时恢复两者</string>
+    <string name="transfer_group">导入与导出</string>
+    <string name="export_records">导出 CSV</string>
     <string name="export_summary">将全部记录保存为 CSV 文件</string>
-    <string name="import_records">导入记录</string>
+    <string name="import_records">导入 CSV</string>
     <string name="import_summary">从「飞了么」导出的 CSV 文件中合并记录，跳过重复项</string>
     <string name="export_warning">文件包含两类记录的时间和类型，不含应用设置。文件未加密，应用锁无法保护它，请保存在私密位置。</string>
     <string name="choose_location">选择保存位置</string>
@@ -250,7 +283,10 @@
     <string name="backup_done">备份已保存并通过校验。</string>
     <string name="backup_invalid">无法读取备份，请检查文件是否完整、版本是否兼容。原有数据未更改。</string>
     <string name="restore_title">恢复备份</string>
-    <string name="restore_preview">%1$s，备份共 %2$d 条。将新增 %3$d 条，保留本机记录并跳过重复项。外观、水球、返回手势和触感等偏好将替换为备份中的设置。应用锁和备份计划保持不变。</string>
     <string name="restore_done">已新增 %1$d 条记录并恢复偏好设置。</string>
-    <string name="restore_partial">已新增 %1$d 条记录，偏好设置未能保存。请检查剩余空间后重试。</string>
+    <string name="restore_space">可用空间不足，未恢复。请清理空间后重试。</string>
+    <string name="restore_failed">恢复失败，原有数据已保留。请检查可用空间后重试。</string>
+    <string name="restore_uncertain">恢复未完成，请重试读取以确认本机数据。</string>
+    <string name="restore_records">已新增 %1$d 条记录，偏好设置未变。</string>
+    <string name="restore_settings">已恢复偏好设置，本机记录未变。</string>
 </resources>

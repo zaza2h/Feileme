@@ -3,26 +3,26 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-abstract class BundleChangelog : DefaultTask() {
-    @get:InputFile
+abstract class BundleProjectDocs : DefaultTask() {
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val changelog: RegularFileProperty
+    abstract val documents: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun bundle() {
-        changelog.get().asFile.copyTo(outputDir.file("CHANGELOG.txt").get().asFile, overwrite = true)
+        documents.forEach { it.copyTo(outputDir.file(it.name).get().asFile, overwrite = true) }
     }
 }
 
 androidComponents.onVariants { variant ->
-    val source = rootProject.layout.projectDirectory.file("CHANGELOG.txt")
-    val task = tasks.register<BundleChangelog>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Changelog") {
-        changelog.set(source)
+    val root = rootProject.layout.projectDirectory
+    val task = tasks.register<BundleProjectDocs>("bundle${variant.name.replaceFirstChar { it.uppercase() }}ProjectDocs") {
+        documents.from(root.file("CHANGELOG.txt"), root.file("LICENSE"), root.file("NOTICE.txt"))
     }
-    variant.sources.assets?.addGeneratedSourceDirectory(task, BundleChangelog::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundleProjectDocs::outputDir)
 }
 
 android {
@@ -37,8 +37,8 @@ android {
         applicationId = "com.hitgum.feileme"
         minSdk = 31
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.0 Beta 2"
+        versionCode = 11
+        versionName = "1.0.0 Beta 3"
         // Use -PgpuWaterOrb=false to compare against Canvas on supported devices.
         buildConfigField("boolean", "GPU_WATER_ORB",
             providers.gradleProperty("gpuWaterOrb").getOrElse("true").toBoolean().toString())

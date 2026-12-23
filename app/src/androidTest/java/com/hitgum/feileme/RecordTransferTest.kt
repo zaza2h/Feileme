@@ -9,6 +9,8 @@ import com.hitgum.feileme.ui.components.LocalHaptics
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hitgum.feileme.data.FeilemeRecord
 import com.hitgum.feileme.data.RecordStore
@@ -28,6 +30,71 @@ import org.junit.Test
 
 class RecordTransferTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun retryFromFirstAndSubsequentReadFailures() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = UUID.randomUUID().toString()
+        val broken = java.util.concurrent.atomic.AtomicBoolean(true)
+        try {
+            RecordStore(app, name, checkpoint = {
+                if (it == "read" && broken.get()) error("unavailable")
+            }).use { store ->
+                compose.setContent {
+                    FeilemeTheme(dynamicColor = false) {
+                        FeilemeApp(72, {}, com.hitgum.feileme.ui.theme.ThemeMode.SYSTEM, {}, true, {},
+                            com.hitgum.feileme.ui.theme.PaletteSettings(), {}, store)
+                    }
+                }
+                compose.waitUntil(5000) { store.readFailure.value != null }
+                val action = compose.onNodeWithText(app.getString(R.string.record_now))
+                action.assertDoesNotExist()
+                broken.set(false)
+                compose.onNodeWithText("重试").performClick()
+                compose.waitUntil(5000) { store.records.value != null }
+                action.assertIsEnabled()
+                broken.set(true)
+                compose.runOnIdle { store.controller.refresh() }
+                compose.waitUntil(5000) { store.readFailure.value != null }
+                action.assertIsNotEnabled()
+                broken.set(false)
+                compose.onNodeWithText("重试").performClick()
+                compose.waitUntil(5000) { store.readFailure.value == null }
+                action.assertIsEnabled()
+            }
+        } finally {
+            app.deleteDatabase(name)
+        }
+    }
+
+    @Test fun previewReconfirmsAndKeepsUnselectedSettings() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val file = File.createTempFile("restore", ".flm", app.cacheDir)
+        val name = UUID.randomUUID().toString()
+        val prefs = app.getSharedPreferences(name, 0)
+        val row = FeilemeRecord(0, Instant.EPOCH)
+        try {
+            RecordStore(app, name, prefs).use { store ->
+                file.writeBytes(com.hitgum.feileme.data.Backup(listOf(row, row), mapOf("pure_black" to true)).encode())
+                val model = RecordTransfer(app, store)
+                compose.setContent { FeilemeTheme(dynamicColor = false) { TransferDialog(model) {} } }
+                compose.runOnIdle { model.inspect(Uri.fromFile(file)) }
+                compose.waitUntil(5000) { model.state is TransferState.Restore }
+                compose.onNodeWithText("恢复偏好设置").performClick()
+                runBlocking { store.merge(listOf(row)) }
+                compose.onNodeWithText("确认恢复").performClick()
+                compose.waitUntil(5000) { (model.state as? TransferState.Restore)?.changed == true }
+                assertEquals(1, store.records.value!!.size)
+                compose.onNodeWithText("确认恢复").performClick()
+                compose.waitUntil(5000) { model.state is TransferState.Result }
+                assertEquals(2, store.records.value!!.size)
+                assertEquals(false, prefs.contains("pure_black"))
+            }
+        } finally {
+            app.deleteSharedPreferences(name)
+            app.deleteDatabase(name)
+            file.delete()
+        }
+    }
 
     @Test fun zhengqiOnlyAddsMissingDailyCounts() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
