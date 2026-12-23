@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zaza2h/Hitgum/releases/latest"><strong>下载最新正式版</strong></a>
-  &ensp; <a href="https://github.com/zaza2h/Hitgum/releases">所有版本</a>
+  <a href="https://github.com/zaza2h/Feileme/releases/latest"><strong>下载最新正式版</strong></a>
+  &ensp; <a href="https://github.com/zaza2h/Feileme/releases">所有版本</a>
   &ensp; <a href="CHANGELOG.txt">更新日志</a>
   &ensp; <a href="#自行构建">自行构建</a>
 </p>
@@ -87,6 +87,6 @@
 
 ## 反馈与许可
 
-请通过 [Issues](https://github.com/zaza2h/Hitgum/issues) 反馈问题，并注明应用版本、Android 版本和复现步骤。截图请使用模拟数据，避免上传个人记录、备份文件或设备标识。
+请通过 [Issues](https://github.com/zaza2h/Feileme/issues) 反馈问题，并注明应用版本、Android 版本和复现步骤。截图请使用模拟数据，避免上传个人记录、备份文件或设备标识。
 
 原创代码采用 [GPL-3.0-only](LICENSE)。应用名称和应用 Logo 的使用范围见 [NOTICE.txt](NOTICE.txt)。对外发布修改版时，请按声明更换应用名称和图标。

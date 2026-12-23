@@ -184,8 +184,10 @@ class SettingsScreenTest {
                 "https://github.com/jordond/materialkolor/blob/master/LICENSE"), links)
         }
         compose.onNodeWithText("关闭").performClick()
+        open("GitHub 项目主页")
+        compose.runOnIdle { assertEquals("https://github.com/zaza2h/Feileme", links.last()) }
         open("下载最新版本")
-        compose.runOnIdle { assertEquals("https://github.com/zaza2h/Hitgum/releases", links.last()) }
+        compose.runOnIdle { assertEquals("https://github.com/zaza2h/Feileme/releases", links.last()) }
         open("更新日志")
         compose.runOnIdle { assertTrue(opened) }
     }

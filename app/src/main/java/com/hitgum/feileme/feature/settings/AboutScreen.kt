@@ -28,6 +28,8 @@ import com.hitgum.feileme.R
 import com.hitgum.feileme.ui.components.FeilemeScreen
 import com.hitgum.feileme.ui.theme.FeilemeTheme
 
+private const val PROJECT_URL = "https://github.com/zaza2h/Feileme"
+
 private enum class AboutDialog { Privacy, Licenses, Project }
 
 @Composable
@@ -60,13 +62,13 @@ fun AboutScreen(
                     title = stringResource(R.string.project_home),
                     icon = { Icon(painterResource(R.drawable.ic_open_external), null) },
                     shape = MaterialTheme.shapes.extraSmall,
-                    onClick = { open("https://github.com/zaza2h/Hitgum") }
+                    onClick = { open(PROJECT_URL) }
                 )
                 SettingsRow(
                     title = "下载最新版本",
                     icon = { Icon(painterResource(R.drawable.ic_open_external), null) },
                     shape = SettingsBottomShape,
-                    onClick = { open("https://github.com/zaza2h/Hitgum/releases") }
+                    onClick = { open("$PROJECT_URL/releases") }
                 )
             }
         }
