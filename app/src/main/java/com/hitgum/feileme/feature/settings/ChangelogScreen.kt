@@ -40,7 +40,11 @@ fun ChangelogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     fun toggle(key: String) {
         expanded = if (key in expanded) expanded - key else expanded + key
     }
-    FeilemeScreen(stringResource(R.string.changelog), modifier, onBack = onBack) {
+    // Let rows scroll behind the gesture bar, but keep the last row clear at rest.
+    FeilemeScreen(
+        stringResource(R.string.changelog), modifier, onBack = onBack,
+        bottomPadding = 32.dp + WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    ) {
         items(groups.keys.toList(), key = { it.name }) { stage ->
             val releases = groups.getValue(stage)
             val title = when (stage) {
@@ -104,7 +108,8 @@ private fun DisclosureRow(
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { heading(); stateDescription = state }
     val arrow: @Composable () -> Unit = {
-        Icon(Icons.Rounded.ArrowDropDown, null, Modifier.rotate(angle))
+        Icon(Icons.Rounded.ArrowDropDown, null, Modifier.rotate(angle),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (isStage) {
         Row(

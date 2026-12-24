@@ -51,19 +51,38 @@ class InteractionTest {
         app.deleteDatabase(name)
     }
 
-    @Test fun rapidSaveUsesOneRequestAndUndoSurvivesTabSwitch() {
-        val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, java.time.ZoneOffset.UTC, 2)
+    @Test fun rapidSaveKeepsBothEntriesWithoutQuickDelete() {
+        val additions = List(2) { FeilemeRecord(0, Instant.EPOCH) }
+        val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, java.time.ZoneOffset.UTC, 2,
+            RecordChange(additions, emptyList()))
         compose.runOnIdle {
             store.controller.save(edit)
             store.controller.save(edit.copy())
         }
-        compose.waitUntil(5000) { store.controller.feedback.value != null }
+        compose.waitUntil(5000) { !store.controller.saving.value && store.controller.feedback.value == null }
         assertEquals(2, store.records.value!!.size)
         tap(R.string.settings)
-        compose.runOnIdle {
-            store.controller.finish(checkNotNull(store.controller.feedback.value), true)
+        text(R.string.record_delete).assertDoesNotExist()
+        assertEquals(2, store.records.value!!.size)
+    }
+
+    @Test fun changingOrReducingExistingRecordsDoesNotOfferDeletion() {
+        val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, java.time.ZoneOffset.UTC, 1)
+        val original = kotlinx.coroutines.runBlocking { store.edit(edit).added.single() }
+        val replacement = FeilemeRecord(0, Instant.ofEpochMilli(1000))
+        fun save(change: RecordChange) {
+            compose.runOnIdle {
+                store.controller.save(edit.copy(delta = change.added.size - change.removed.size, changes = change))
+            }
+            compose.waitUntil(5000) { !store.controller.saving.value }
+            text(R.string.record_edited).assertDoesNotExist()
+            text(R.string.record_delete).assertDoesNotExist()
         }
-        compose.waitUntil(5000) { store.records.value!!.isEmpty() }
+        save(RecordChange(listOf(replacement), listOf(original)))
+        val updated = store.records.value!!.single()
+        assertEquals(replacement.time, updated.time)
+        save(RecordChange(emptyList(), listOf(updated)))
+        assertTrue(store.records.value!!.isEmpty())
     }
 
     @Test fun repeatedSettingsClicksOnlyNavigateOneLevel() {
@@ -172,19 +191,71 @@ class InteractionTest {
         compose.onNodeWithText(app.getString(R.string.record_index_value, value)).assertIsDisplayed()
     }
 
-    @Test fun editUndoAndImportUpdateAllTabs() {
+    @Test fun longPressRemovesOnlySelectedSavedRowsAfterConfirmation() {
+        val zone = java.time.ZoneId.systemDefault()
+        val start = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant()
+        val original = kotlinx.coroutines.runBlocking {
+            store.edit(RecordEdit(RecordType.MASTURBATION, start, zone, 101)).added.sortedBy { it.id }
+        }
+        tap(R.string.nav_calendar)
+        fun openList() {
+            dayCount(101).performClick()
+            compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
+                .performScrollToIndex(82)
+        }
+        fun select(number: Int) {
+            val row = compose.onNodeWithText(app.getString(R.string.entry_number, number))
+            row.assertIsDisplayed().performTouchInput { longClick() }
+            row.assertIsSelected()
+            compose.onNodeWithText(app.getString(R.string.entry_confirm_delete, number)).assertIsDisplayed()
+            text(R.string.record_save).assertDoesNotExist()
+        }
+        fun remove83() {
+            select(83)
+            tap(R.string.record_delete)
+            text(R.string.record_delete).assertDoesNotExist()
+        }
+        openList()
+        select(84)
+        compose.onNodeWithContentDescription(app.getString(R.string.record_count, 101)).assertExists()
+        tap(R.string.cancel)
+        text(R.string.record_save).assertIsNotEnabled()
+        remove83()
+        select(84)
+        tap(R.string.cancel)
+        text(R.string.record_save).assertIsEnabled()
+        compose.onNodeWithContentDescription(app.getString(R.string.record_count, 100)).assertExists()
+        tap(R.string.cancel)
+        assertEquals(original, store.records.value)
+        openList()
+        remove83()
+        remove83()
+        compose.onNodeWithContentDescription(app.getString(R.string.record_count, 99)).assertExists()
+        tap(R.string.record_save)
+        compose.waitUntil(5000) { store.records.value!!.size == 99 }
+        dayCount(99)
+        assertEquals(original.take(82) + original.drop(84), kotlinx.coroutines.runBlocking { store.refresh() })
+    }
+
+    @Test fun editDeleteAndImportUpdateAllTabs() {
         tap(R.string.nav_calendar)
         dayCount(0).performClick()
         described(R.string.increase_record).performClick()
         tap(R.string.record_save)
-        awaitText(R.string.record_edited)
+        compose.waitUntil(5000) { store.records.value!!.size == 1 }
+        text(R.string.record_edited).assertDoesNotExist()
         dayCount(1)
         tap(R.string.nav_home)
         compose.onAllNodesWithText(app.getString(R.string.gap_same_day)).onFirst().assertIsDisplayed()
         score(3.0)
-        tap(R.string.record_undo)
-        awaitText(R.string.record_undone)
-        compose.onNodeWithText(app.getString(R.string.record_index_value, 0.0)).assertIsDisplayed()
+        text(R.string.record_delete).assertDoesNotExist()
+        tap(R.string.nav_calendar)
+        dayCount(1).performClick()
+        compose.onNodeWithText(app.getString(R.string.entry_number, 1)).performTouchInput { longClick() }
+        tap(R.string.record_delete)
+        tap(R.string.record_save)
+        compose.waitUntil(5000) { store.records.value!!.isEmpty() }
+        score(0.0)
         tap(R.string.nav_home)
         text(R.string.no_records).assertIsDisplayed()
         tap(R.string.nav_calendar)
@@ -196,8 +267,10 @@ class InteractionTest {
             file.outputStream().use { RecordCsv.write(listOf(row, row), it) }
             compose.runOnIdle { transfer.preview(Uri.fromFile(file)) }
             awaitText(R.string.merge_records)
+            val importDialog = compose.onNode(isDialog()).fetchSemanticsNode().id
             tap(R.string.merge_records)
             compose.waitUntil(5000) { transfer.state is TransferState.Result }
+            assertEquals(importDialog, compose.onNode(isDialog()).fetchSemanticsNode().id)
             compose.onNodeWithText(app.getString(R.string.import_success, 2)).assertIsDisplayed()
             tap(android.R.string.ok)
             dayCount(2)

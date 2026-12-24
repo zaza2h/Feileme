@@ -1,29 +1,25 @@
 package com.hitgum.feileme.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import com.hitgum.feileme.MainScaffold
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavHostController
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import com.hitgum.feileme.ui.theme.PaletteSettings
 import com.hitgum.feileme.ui.theme.ThemeMode
 import com.hitgum.feileme.data.FeilemeRecord
 import com.hitgum.feileme.data.RecordType
 import com.hitgum.feileme.data.RecordEdit
-import androidx.compose.runtime.remember
 import com.hitgum.feileme.feature.calendar.CalendarScreen
 import com.hitgum.feileme.feature.home.HomeScreen
 import com.hitgum.feileme.feature.home.gapHistory
@@ -38,25 +34,15 @@ import java.time.Instant
 
 private const val SlideDurationMillis = 240
 
-// The outgoing screen can still receive taps while the new screen slides in.
-private fun NavHostController.navigateFrom(source: NavBackStackEntry, route: String) {
-    if (currentBackStackEntry === source) navigate(route) { launchSingleTop = true }
-}
-
-private fun NavHostController.backFrom(source: NavBackStackEntry) {
-    if (currentBackStackEntry === source) navigateUp()
-}
-
 @Composable
 internal fun FeilemeNavHost(
     fillHours: Int,
     onFillHoursChange: (Int) -> Unit,
-    navController: NavHostController,
     selectedTab: FeilemeTopLevelDestination,
     onTabSelected: (FeilemeTopLevelDestination) -> Unit,
     records: List<FeilemeRecord>,
-    recordEnabled: Boolean,
-    snackbar: SnackbarHostState,
+    recordsAvailable: Boolean,
+    saving: Boolean,
     onRecordRequest: (RecordEdit) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -65,107 +51,140 @@ internal fun FeilemeNavHost(
     palette: PaletteSettings,
     onPaletteChange: (PaletteSettings) -> Unit
 ) {
-    val tab by rememberUpdatedState(selectedTab)
-    val selectTab by rememberUpdatedState(onTabSelected)
-    val currentFillHours by rememberUpdatedState(fillHours)
-    val changeFillHours by rememberUpdatedState(onFillHoursChange)
-    val currentThemeMode by rememberUpdatedState(themeMode)
-    val changeThemeMode by rememberUpdatedState(onThemeModeChange)
-    val previewEnabled by rememberUpdatedState(predictiveBack)
-    val changePreview by rememberUpdatedState(onPredictiveBackChange)
-    val currentPalette by rememberUpdatedState(palette)
-    val record by rememberUpdatedState(onRecordRequest)
-    val changeColors by rememberUpdatedState(onPaletteChange)
-    val currentRecords by rememberUpdatedState(records)
-    val homeRecords by rememberUpdatedState(remember(records) {
-        records.filter { it.type == RecordType.MASTURBATION }
-    })
-    val canRecord by rememberUpdatedState(recordEnabled)
+    val recordEnabled = recordsAvailable && !saving
+    val homeRecords = remember(records) { records.filter { it.type == RecordType.MASTURBATION } }
+    var current by rememberSaveable { mutableStateOf(FeilemeRoutes.Main) }
+    val previous = when (current) {
+        FeilemeRoutes.Main -> null
+        FeilemeRoutes.Changelog -> FeilemeRoutes.About
+        else -> FeilemeRoutes.Main
+    }
+    val pages = rememberSaveableStateHolder()
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    var navigating by remember { mutableStateOf(false) }
 
-    NavHost(
-        navController = navController,
-        startDestination = FeilemeRoutes.Main,
-        modifier = Modifier.fillMaxSize(),
-        enterTransition = { slideIntoContainer(SlideDirection.Start, tween(SlideDurationMillis)) },
-        exitTransition = { ExitTransition.KeepUntilTransitionsFinished },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = {
-            slideOutOfContainer(SlideDirection.End, tween(SlideDurationMillis, easing = BackSlideEasing))
+    suspend fun pop(previewed: Boolean) {
+        if (previous == null || navigating) return
+        navigating = true
+        try {
+            if (!previewed) offset.animateTo(1f, tween(SlideDurationMillis))
+            pages.removeState(current)
+            current = previous
+            offset.snapTo(0f)
+        } finally {
+            navigating = false
         }
-    ) {
-        composable(FeilemeRoutes.Main) { entry ->
-            val currentTime = pageTime(tab, homeRecords)
-            // Capture immutable inputs, not the changing navigation states, for background work.
-            val snapshot = currentRecords
-            val home = homeRecords
-            val zone = currentTime.zone
-            val today = currentTime.toLocalDate()
-            val history = remember(home, zone) { lazy { gapHistory(home, zone) } }
-            val days = remember(snapshot, zone) { lazy { dailyCounts(snapshot, zone) } }
-            val statistics = remember(snapshot, today, zone) { lazy { Statistics(snapshot, today, zone) } }
-            MainScaffold(tab, selectTab, snackbar) {
-                MainPages(tab, previewEnabled, onHome = { selectTab(FeilemeTopLevelDestination.Home) }) { destination ->
-                    when (destination) {
-                        FeilemeTopLevelDestination.Home -> HomeScreen(
-                            selected = tab == FeilemeTopLevelDestination.Home,
-                            predictiveBack = previewEnabled,
-                            fillHours = currentFillHours,
-                            records = home, cachedHistory = history,
-                            now = currentTime,
-                            recordEnabled = canRecord,
-                            onRecord = { record(RecordEdit(RecordType.MASTURBATION, Instant.now(), java.time.ZoneId.systemDefault(), 1)) }
-                        )
-                        FeilemeTopLevelDestination.Calendar -> CalendarScreen(
-                            predictiveBack = previewEnabled,
-                            records = snapshot, today = today, zone = zone, cachedDays = days,
-                            recordEnabled = canRecord, onRecord = record
-                        )
-                        FeilemeTopLevelDestination.Statistics -> StatisticsScreen(
-                            records = snapshot, today = today, zone = zone,
-                            cachedStats = statistics, snackbar = snackbar
-                        )
-                        FeilemeTopLevelDestination.Settings -> SettingsScreen(
-                            predictiveBack = previewEnabled,
-                            onPredictiveBackChange = { changePreview(it) },
-                            fillHours = currentFillHours,
-                            onFillHoursChange = { changeFillHours(it) },
-                            onOpenData = { navController.navigateFrom(entry, FeilemeRoutes.DataManagement) },
-                            onOpenAbout = { navController.navigateFrom(entry, FeilemeRoutes.About) },
-                            themeMode = currentThemeMode,
-                            onThemeModeChange = { changeThemeMode(it) },
-                            palette = currentPalette,
-                            onPaletteChange = { changeColors(it) }
-                        )
+    }
+    val back = rememberPageSlide(previous != null, predictiveBack && !navigating) { pop(it) }
+    val showPrevious by remember { derivedStateOf { back.value > 0f || offset.value > 0f } }
+
+    fun open(target: String) {
+        if (navigating || back.value > 0f) return
+        navigating = true
+        scope.launch {
+            try {
+                offset.snapTo(1f)
+                current = target
+                offset.animateTo(0f, tween(SlideDurationMillis))
+            } finally {
+                navigating = false
+            }
+        }
+    }
+
+    @Composable
+    fun Page(route: String) {
+        val onBack: () -> Unit = {
+            if (route == current && back.value == 0f) scope.launch { pop(false) }
+        }
+        when (route) {
+            FeilemeRoutes.Main -> {
+                val currentTime = pageTime(selectedTab, homeRecords)
+                // Capture immutable inputs, not the changing navigation states, for background work.
+                val snapshot = records
+                val home = homeRecords
+                val zone = currentTime.zone
+                val today = currentTime.toLocalDate()
+                val history = remember(home, zone) { lazy { gapHistory(home, zone) } }
+                val days = remember(snapshot, zone) { lazy { dailyCounts(snapshot, zone) } }
+                val statistics = remember(snapshot, today, zone) { lazy { Statistics(snapshot, today, zone) } }
+                MainScaffold(selectedTab, onTabSelected) {
+                    MainPages(
+                        selectedTab, predictiveBack, active = route == current,
+                        onHome = { onTabSelected(FeilemeTopLevelDestination.Home) }
+                    ) { destination ->
+                        when (destination) {
+                            FeilemeTopLevelDestination.Home -> HomeScreen(
+                                selected = selectedTab == FeilemeTopLevelDestination.Home,
+                                predictiveBack = predictiveBack,
+                                fillHours = fillHours,
+                                records = home, cachedHistory = history,
+                                now = currentTime,
+                                recordEnabled = recordsAvailable,
+                                saving = saving,
+                                onRecord = { onRecordRequest(RecordEdit(RecordType.MASTURBATION, Instant.now(), java.time.ZoneId.systemDefault(), 1)) }
+                            )
+                            FeilemeTopLevelDestination.Calendar -> CalendarScreen(
+                                predictiveBack = predictiveBack,
+                                records = snapshot, today = today, zone = zone, cachedDays = days,
+                                recordEnabled = recordEnabled, onRecord = onRecordRequest
+                            )
+                            FeilemeTopLevelDestination.Statistics -> StatisticsScreen(
+                                records = snapshot, today = today, zone = zone,
+                                cachedStats = statistics
+                            )
+                            FeilemeTopLevelDestination.Settings -> SettingsScreen(
+                                predictiveBack = predictiveBack,
+                                onPredictiveBackChange = onPredictiveBackChange,
+                                fillHours = fillHours,
+                                onFillHoursChange = onFillHoursChange,
+                                onOpenData = { if (route == current) open(FeilemeRoutes.DataManagement) },
+                                onOpenAbout = { if (route == current) open(FeilemeRoutes.About) },
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
+                                palette = palette,
+                                onPaletteChange = onPaletteChange
+                            )
+                        }
                     }
                 }
             }
-        }
-        composable(FeilemeRoutes.DataManagement) { entry ->
-            DataManagementScreen(enabled = canRecord, onBack = { navController.backFrom(entry) }, modifier = detailInsets())
-        }
-        composable(FeilemeRoutes.About) { entry ->
-            PlainBackWhenDisabled(previewEnabled, navController)
-            AboutScreen(
-                modifier = detailInsets(),
-                onBack = { navController.backFrom(entry) },
-                onOpenChangelog = { navController.navigateFrom(entry, FeilemeRoutes.Changelog) }
+            FeilemeRoutes.DataManagement -> DataManagementScreen(
+                enabled = recordEnabled, onBack = onBack, modifier = detailInsets()
+            )
+            FeilemeRoutes.About -> AboutScreen(
+                modifier = detailInsets(), onBack = onBack,
+                onOpenChangelog = { if (route == current) open(FeilemeRoutes.Changelog) }
+            )
+            FeilemeRoutes.Changelog -> ChangelogScreen(
+                onBack = onBack, modifier = detailInsets(WindowInsetsSides.Horizontal)
             )
         }
-        composable(FeilemeRoutes.Changelog) { entry ->
-            PlainBackWhenDisabled(previewEnabled, navController)
-            ChangelogScreen(onBack = { navController.backFrom(entry) }, modifier = detailInsets())
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Keep the preview's composition when it becomes the foreground page.
+        val routes = if (showPrevious && previous != null) listOf(previous, current) else listOf(current)
+        for (route in routes) key(route) {
+            val foreground = route == current
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                translationX = if (foreground) direction * size.width * (offset.value + back.value) else 0f
+            }) {
+                pages.SaveableStateProvider(route) { Page(route) }
+            }
         }
+        // Don't let a second touch activate a partially exposed settings row.
+        if (showPrevious) Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+        })
     }
 }
 
 @Composable
-private fun detailInsets() = Modifier
+private fun detailInsets(
+    sides: WindowInsetsSides = WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+) = Modifier
     .background(MaterialTheme.colorScheme.surface)
-    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-
-// Register inside each destination, before its own handlers. NavHost otherwise
-// starts seeking the previous entry as soon as it receives gesture progress.
-@Composable
-private fun PlainBackWhenDisabled(enabled: Boolean, controller: NavHostController) {
-    BackHandler(enabled = !enabled) { controller.popBackStack() }
-}
+    .windowInsetsPadding(WindowInsets.safeDrawing.only(sides))

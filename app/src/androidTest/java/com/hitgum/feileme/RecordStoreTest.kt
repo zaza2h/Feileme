@@ -36,7 +36,7 @@ class RecordStoreTest {
         }
     }
 
-    @Test fun timeOnlyEditSurvivesReopeningAndUndoRestoresExactRecord() = runBlocking {
+    @Test fun timeOnlyEditSurvivesMigrationReopenAndRetry() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-${UUID.randomUUID()}.db"
         val zone = ZoneOffset.ofHours(8)
@@ -49,15 +49,16 @@ class RecordStoreTest {
                 db.execSQL("INSERT INTO records(time_ms, type) VALUES(0, 'MASTURBATION')")
                 db.version = 2
             }
+            val edit = RecordEdit(original.type, Instant.EPOCH, zone, 0,
+                RecordChange(listOf(changed), listOf(original)))
             val change = RecordStore(context, name).use { store ->
                 assertEquals(original, store.load().single())
-                store.edit(RecordEdit(original.type, Instant.EPOCH, zone, 0,
-                    RecordChange(listOf(changed), listOf(original))))
+                store.edit(edit)
             }
             RecordStore(context, name).use { store ->
                 assertEquals(changed, store.load().single())
-                store.undo(change)
-                assertEquals(original, store.load().single())
+                assertEquals(change, store.edit(edit))
+                assertEquals(changed, store.refresh().single())
             }
         } finally {
             context.deleteDatabase(name)
@@ -65,7 +66,7 @@ class RecordStoreTest {
     }
 
     @Test
-    fun migrateReloadAndUndoWithoutChangingEarlierEvents() = runBlocking {
+    fun migratedRecordsSurviveDeletionOfLaterEventsOnTheSameDay() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-${UUID.randomUUID()}.db"
         val old = FeilemeRecord(1, Instant.EPOCH)
@@ -79,23 +80,19 @@ class RecordStoreTest {
                 assertEquals(listOf(old), store.load())
                 store.edit(RecordEdit(RecordType.NOCTURNAL_EMISSION, Instant.ofEpochMilli(1), ZoneOffset.UTC, 1))
             }
-            RecordStore(context, name).use { store ->
+            val expected = RecordStore(context, name).use { store ->
                 assertEquals(listOf(old, night.added.single()), store.load())
-                store.undo(night)
                 val edit = RecordEdit(RecordType.MASTURBATION, Instant.ofEpochSecond(60), ZoneOffset.UTC, 2)
                 val batch = store.edit(edit)
                 val other = store.edit(edit.copy(type = RecordType.NOCTURNAL_EMISSION, delta = 1))
                 val next = store.edit(edit.copy(time = edit.time.plusSeconds(86400), delta = 1))
-                val before = store.load()
                 val reduced = store.edit(edit.copy(delta = -2))
-                assertEquals(listOf(old) + other.added + next.added, store.load())
-                store.undo(reduced)
-                assertEquals(before, store.load())
-                store.undo(next)
-                store.undo(other)
-                store.undo(batch)
+                assertEquals(batch.added.reversed(), reduced.removed)
+                val remaining = listOf(old) + night.added + other.added + next.added
+                assertEquals(remaining, store.load())
+                remaining
             }
-            RecordStore(context, name).use { assertEquals(listOf(old), it.load()) }
+            RecordStore(context, name).use { assertEquals(expected, it.load()) }
         } finally {
             context.deleteDatabase(name)
         }

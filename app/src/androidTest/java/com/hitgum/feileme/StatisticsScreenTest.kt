@@ -4,14 +4,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import com.hitgum.feileme.feature.statistics.ExperienceWave
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,6 +30,46 @@ class StatisticsScreenTest {
     @get:Rule val compose = createComposeRule()
 
     private val periods = listOf("近 7 天", "近 30 天", "近 12 个月")
+
+    @Test fun experienceWaveGrowsAndKeepsTheTrackAndStopVisible() {
+        val fraction = mutableFloatStateOf(0f)
+        compose.setContent {
+            ExperienceWave(fraction.floatValue, Modifier.width(224.dp).background(Color.White), Color.Black)
+        }
+        fun image() = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(fraction.floatValue, 0f..1f)))
+            .captureToImage().toPixelMap()
+        val empty = image()
+        val end = empty.width - empty.height / 5
+        val center = empty.height / 2
+        org.junit.Assert.assertTrue(empty[end, center].red < .2f)
+        org.junit.Assert.assertTrue(empty[empty.width / 4, center].red > .5f)
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { fraction.floatValue = .5f }
+            compose.mainClock.advanceTimeBy(500)
+            val half = image()
+            fun hasWave(from: Int, to: Int) = (from until to).any { half[it, half.height / 4].red < .2f }
+            org.junit.Assert.assertTrue(hasWave(0, half.width / 2))
+            // The round cap extends one stroke radius past the progress boundary.
+            org.junit.Assert.assertFalse(hasWave(half.width / 2 + half.height / 2, half.width))
+            // A half-cycle later the crests should have moved, with the track unchanged.
+            compose.mainClock.advanceTimeBy(700)
+            val after = image()
+            val y = half.height / 4
+            org.junit.Assert.assertTrue((0 until half.width / 2).any {
+                half[it, y].red < .2f && after[it, y].red > .8f
+            })
+            org.junit.Assert.assertEquals(half[end, center], after[end, center])
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.runOnIdle { fraction.floatValue = .98f }
+        val almostFull = image()
+        org.junit.Assert.assertTrue(almostFull[end, center].red < .2f)
+        compose.runOnIdle { fraction.floatValue = 1f }
+        val full = image()
+        org.junit.Assert.assertTrue((0 until full.height).any { full[end, it].red < .2f })
+    }
 
     private fun showTrend(fontScale: Float, width: Int = 360) {
         compose.setContent {
@@ -182,19 +225,22 @@ class StatisticsScreenTest {
         }
         compose.setContent {
             FeilemeTheme(dynamicColor = false) {
-                val snackbar = remember { SnackbarHostState() }
-                Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-                    StatisticsScreen(Modifier.padding(padding), records, day, ZoneOffset.UTC, snackbar)
+                Scaffold { padding ->
+                    StatisticsScreen(Modifier.padding(padding), records, day, ZoneOffset.UTC)
                 }
             }
         }
         compose.onNodeWithText("一段撸之气").performClick()
         compose.onNodeWithText("8 / 30 EXP").assertIsDisplayed()
         compose.onNodeWithText("累计 38 EXP").assertIsDisplayed()
+        val realmDialog = compose.onNode(isDialog()).fetchSemanticsNode().id
         compose.onNodeWithText("经验规则").performClick()
+        org.junit.Assert.assertEquals(realmDialog, compose.onNode(isDialog()).fetchSemanticsNode().id)
         compose.onNodeWithText("30 EXP").assertIsDisplayed()
         compose.onNodeWithText("8 EXP").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("累计 38 EXP").assertIsDisplayed()
+        org.junit.Assert.assertEquals(realmDialog, compose.onNode(isDialog()).fetchSemanticsNode().id)
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithText("打胶指数").performClick()
         compose.onNodeWithText("指数历史").assertIsDisplayed()
@@ -204,7 +250,7 @@ class StatisticsScreenTest {
             compose.onNodeWithText(text).performScrollTo().performClick()
         }
         tap("近 30 天")
-        compose.onNodeWithText("前 30 天有 0 次，最近 30 天多了 3 次").assertExists()
+        compose.onNodeWithText("较 2025年11月4日–12月3日 增加 3 次").assertExists()
         compose.onNodeWithText("1月2日　1 次").assertExists()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("近期状态"))
         compose.onNodeWithText("近 30 天起飞了 3 次，每天最多 1 次。").performScrollTo().assertIsDisplayed()
@@ -219,11 +265,7 @@ class StatisticsScreenTest {
         compose.onNodeWithText("2026-01-02").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithContentDescription("上一年").performScrollTo().performClick()
-        compose.onNodeWithText("2025 年之前暂无记录").assertDoesNotExist()
         compose.onNodeWithContentDescription("上一年").performClick()
-        compose.onNodeWithText("2025 年之前暂无记录").assertIsDisplayed()
-        compose.onNodeWithContentDescription("上一年").performClick()
-        compose.mainClock.advanceTimeBy(5000)
         compose.onNodeWithText("2025 年之前暂无记录").assertDoesNotExist()
         tap("按日查看")
         compose.onNode(hasText("2025-12-29") and hasAnyAncestor(isDialog())).assertIsDisplayed()

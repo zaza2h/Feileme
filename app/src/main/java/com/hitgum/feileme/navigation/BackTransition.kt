@@ -1,15 +1,39 @@
 package com.hitgum.feileme.navigation
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.*
 
-// NavHost seeks the pop tween directly. Keep early movement small while
-// still reaching the destination at the end of a completed pop.
-internal val BackSlideEasing = Easing { p -> p * (0.35f + 0.65f * p) }
+// Page slides reserve the remaining distance for release, even at full gesture progress.
+@Composable
+internal fun rememberPageSlide(
+    enabled: Boolean,
+    predictive: Boolean,
+    onCommit: suspend (previewed: Boolean) -> Unit
+): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler(enabled = enabled) { events ->
+        try {
+            events.collect { event ->
+                if (predictive) slide.snapTo(event.progress * 0.6f)
+            }
+            if (slide.value > 0f) slide.animateTo(1f, tween(220))
+            onCommit(slide.value > 0f)
+            slide.snapTo(0f)
+        } catch (cancelled: CancellationException) {
+            scope.launch { slide.animateTo(0f, tween(160)) }
+            throw cancelled
+        }
+    }
+    return slide
+}
 
 // Only commit after the flow completes. Cancellation returns the transition to
 // the unchanged screen state, including when the user reverses mid-gesture.
@@ -27,7 +51,7 @@ internal fun <T> rememberBackTransition(
     PredictiveBackHandler(enabled = enabled && current != previous) { events ->
         try {
             events.collect { event ->
-                // Timeline and calendar apply their own fast-out easing after seeking.
+                // The calendar applies its own fast-out easing after seeking.
                 if (predictive) progress = event.progress * 0.45f
             }
             onCommit()

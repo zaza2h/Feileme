@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.settings
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,7 +43,7 @@ internal fun FillTimeDialog(hours: Int, onDismiss: () -> Unit, onSave: (Int) -> 
     val haptics = LocalHaptics.current
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    AlertDialog(
+    FeilemeAlertDialog(
         onDismissRequest = onDismiss,
         text = {
             val focus = LocalFocusManager.current

@@ -15,7 +15,6 @@ Lcom/hitgum/feileme/data/RecordStore;
 Lcom/hitgum/feileme/data/RecordStore$Companion;
 Lcom/hitgum/feileme/data/RecordStore$load$2;
 Lcom/hitgum/feileme/FeilemeAppKt;
-Lcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;
 Lcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;
 Lcom/hitgum/feileme/feature/home/DotShader;
 Lcom/hitgum/feileme/feature/home/GapHistory;
@@ -128,9 +127,6 @@ PLcom/hitgum/feileme/data/RecordType;->values()[Lcom/hitgum/feileme/data/RecordT
 PLcom/hitgum/feileme/data/TimePrecision;-><clinit>()V
 PLcom/hitgum/feileme/data/TimePrecision;-><init>(Ljava/lang/String;I)V
 PLcom/hitgum/feileme/data/TimePrecision;->$values()[Lcom/hitgum/feileme/data/TimePrecision;
-PLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$3$1$1;-><init>(Lcom/hitgum/feileme/data/RecordStore;Lcom/hitgum/feileme/data/RecordEdit;Landroidx/compose/material3/SnackbarHostState;Lcom/hitgum/feileme/ui/components/FeilemeHaptics;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroidx/compose/runtime/MutableState;Lkotlin/coroutines/Continuation;)V
-PLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$3$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-PLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$3$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 PLcom/hitgum/feileme/feature/calendar/CalendarLevel;-><clinit>()V
 PLcom/hitgum/feileme/feature/calendar/CalendarLevel;-><init>(Ljava/lang/String;I)V
 PLcom/hitgum/feileme/feature/calendar/CalendarLevel;->$values()[Lcom/hitgum/feileme/feature/calendar/CalendarLevel;
@@ -249,7 +245,7 @@ PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->Caption(Ljava/lang/
 PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->Choices(Ljava/util/List;ILkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->Overview(Lcom/hitgum/feileme/feature/statistics/Statistics;Landroidx/compose/runtime/Composer;I)V
 PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->ScoreCard(Lcom/hitgum/feileme/feature/statistics/Statistics;Landroidx/compose/runtime/Composer;I)V
-PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->StatisticsScreen(Landroidx/compose/ui/Modifier;Ljava/util/List;Ljava/time/LocalDate;Ljava/time/ZoneId;Landroidx/compose/material3/SnackbarHostState;Lkotlin/Lazy;Landroidx/compose/runtime/Composer;II)V
+PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->StatisticsScreen(Landroidx/compose/ui/Modifier;Ljava/util/List;Ljava/time/LocalDate;Ljava/time/ZoneId;Lkotlin/Lazy;Landroidx/compose/runtime/Composer;II)V
 PLcom/hitgum/feileme/feature/statistics/StatisticsScreenKt;->StatsHeading(Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 PLcom/hitgum/feileme/feature/statistics/Trend;-><clinit>()V
 PLcom/hitgum/feileme/feature/statistics/Trend;-><init>(Ljava/time/LocalDate;Ljava/util/List;I)V
@@ -305,10 +301,7 @@ SPLcom/hitgum/feileme/data/RecordStore$load$2;->create(Ljava/lang/Object;Lkotlin
 SPLcom/hitgum/feileme/data/RecordStore$load$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 SPLcom/hitgum/feileme/FeilemeAppKt;->FeilemeApp(ILkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 SPLcom/hitgum/feileme/FeilemeAppKt;->DestinationIcon(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;ZLandroidx/compose/runtime/Composer;I)V
-SPLcom/hitgum/feileme/FeilemeAppKt;->MainScaffold(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Landroidx/compose/material3/SnackbarHostState;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
-SPLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;-><init>(Lcom/hitgum/feileme/data/RecordStore;Landroidx/compose/material3/SnackbarHostState;Ljava/lang/String;Lkotlin/coroutines/Continuation;)V
-SPLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SPLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
+SPLcom/hitgum/feileme/FeilemeAppKt;->MainScaffold(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SPLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;-><clinit>()V
 SPLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;-><init>()V
 SPLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;->getLambda$-940088588$app()Lkotlin/jvm/functions/Function3;
@@ -394,7 +387,7 @@ SPLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$1$1;-><
 SPLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;-><init>(Landroidx/compose/animation/core/SeekableTransitionState;Ljava/lang/Object;Ljava/lang/Object;Landroidx/compose/runtime/MutableState;Lkotlin/coroutines/Continuation;)V
 SPLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
 SPLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-SPLcom/hitgum/feileme/navigation/FeilemeNavHostKt;->FeilemeNavHost(ILkotlin/jvm/functions/Function1;Landroidx/navigation/NavHostController;Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Ljava/util/List;ZLandroidx/compose/material3/SnackbarHostState;Lkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+SPLcom/hitgum/feileme/navigation/FeilemeNavHostKt;->FeilemeNavHost(ILkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Ljava/util/List;ZZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 SPLcom/hitgum/feileme/navigation/FeilemeNavHostKt$WhenMappings;-><clinit>()V
 SPLcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;-><clinit>()V
 SPLcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;-><init>(Ljava/lang/String;ILjava/lang/String;ILandroidx/compose/ui/graphics/vector/ImageVector;Landroidx/compose/ui/graphics/vector/ImageVector;)V

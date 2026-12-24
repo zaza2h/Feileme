@@ -1,5 +1,7 @@
 <resources>
     <string name="entry_time">记录时间</string>
+    <string name="entry_select_delete">选择要删除的记录</string>
+    <string name="entry_confirm_delete">删除第 %1$d 次记录？</string>
     <string name="entry_changed">将修改记录时间</string>
     <string name="entry_number">第 %1$d 次</string>
     <string name="entry_exact">准确时间</string>

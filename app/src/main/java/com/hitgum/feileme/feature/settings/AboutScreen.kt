@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.settings
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -30,7 +32,7 @@ import com.hitgum.feileme.ui.theme.FeilemeTheme
 
 private const val PROJECT_URL = "https://github.com/zaza2h/Feileme"
 
-private enum class AboutDialog { Privacy, Licenses, Project }
+private enum class AboutDialog { Privacy, Licenses, Project, FullLicense }
 
 @Composable
 fun AboutScreen(
@@ -90,76 +92,85 @@ fun AboutScreen(
         }
     }
     dialog?.let { current ->
-        if (current == AboutDialog.Project) {
-            ProjectLicenseDialog { dialog = AboutDialog.Licenses }
-            return@let
+        val back: () -> Unit = {
+            dialog = when (current) {
+                AboutDialog.FullLicense -> AboutDialog.Project
+                AboutDialog.Project -> AboutDialog.Licenses
+                else -> null
+            }
         }
-        val close = { dialog = null }
-        AlertDialog(
-            onDismissRequest = close,
-            title = { Text(stringResource(if (current == AboutDialog.Privacy)
-                R.string.privacy_notice else R.string.library_licenses)) },
+        // Keep the same window and blur layer throughout license navigation.
+        val listScroll = rememberScrollState()
+        val projectScroll = rememberScrollState()
+        FeilemeAlertDialog(
+            onDismissRequest = back,
+            title = {
+                Text(when (current) {
+                    AboutDialog.Privacy -> stringResource(R.string.privacy_notice)
+                    AboutDialog.Licenses -> stringResource(R.string.library_licenses)
+                    AboutDialog.Project -> stringResource(R.string.project_license)
+                    AboutDialog.FullLicense -> "GNU GPL 3.0"
+                })
+            },
             text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    when (current) {
-                        AboutDialog.Privacy -> {
-                            val details = stringArrayResource(R.array.privacy_details)
-                            stringArrayResource(R.array.privacy_topics).forEachIndexed { index, topic ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(topic, Modifier.semantics { heading() },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    Text(details[index])
-                                }
-                            }
-                        }
-                        AboutDialog.Licenses -> LicenseList(::open) { dialog = AboutDialog.Project }
-                        AboutDialog.Project -> Unit
+                when (current) {
+                    AboutDialog.Privacy -> PrivacyContent()
+                    AboutDialog.Licenses -> Column(Modifier.verticalScroll(listScroll)) {
+                        LicenseList(::open) { dialog = AboutDialog.Project }
                     }
+                    AboutDialog.Project -> ProjectLicenseContent(Modifier.verticalScroll(projectScroll))
+                    AboutDialog.FullLicense -> FullLicenseContent()
                 }
             },
-            confirmButton = { TextButton(onClick = close) { Text("关闭") } }
+            dismissButton = if (current == AboutDialog.Project) {
+                { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }
+            } else null,
+            confirmButton = {
+                if (current == AboutDialog.Project) {
+                    TextButton(onClick = { dialog = AboutDialog.FullLicense }) {
+                        Text(stringResource(R.string.read_full_license))
+                    }
+                } else {
+                    TextButton(onClick = back) {
+                        Text(if (current == AboutDialog.FullLicense) stringResource(R.string.back) else "关闭")
+                    }
+                }
+            }
         )
     }
 }
 
 @Composable
-private fun ProjectLicenseDialog(back: () -> Unit) {
-    var full by rememberSaveable { mutableStateOf(false) }
-    if (full) {
-        FullLicenseDialog { full = false }
-        return
-    }
-    AlertDialog(
-        onDismissRequest = back,
-        title = { Text(stringResource(R.string.project_license)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("GPL-3.0-only", Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.project_license_summary))
-                HorizontalDivider()
-                Text(stringResource(R.string.brand_notice), Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.brand_notice_summary))
-                Text("Copyright © 2026 zaza2h", style = MaterialTheme.typography.bodySmall)
+private fun PrivacyContent() {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val details = stringArrayResource(R.array.privacy_details)
+        stringArrayResource(R.array.privacy_topics).forEachIndexed { index, topic ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(topic, Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Text(details[index])
             }
-        },
-        dismissButton = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } },
-        confirmButton = {
-            TextButton(onClick = { full = true }) { Text(stringResource(R.string.read_full_license)) }
         }
-    )
+    }
 }
 
 @Composable
-private fun FullLicenseDialog(back: () -> Unit) {
+private fun ProjectLicenseContent(modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("GPL-3.0-only", Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.project_license_summary))
+        HorizontalDivider()
+        Text(stringResource(R.string.brand_notice), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.brand_notice_summary))
+        Text("Copyright © 2026 zaza2h", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun FullLicenseContent() {
     val assets = LocalContext.current.assets
     val paragraphs = remember(assets) {
         assets.open("LICENSE").bufferedReader().use { it.readText() }
@@ -169,18 +180,11 @@ private fun FullLicenseDialog(back: () -> Unit) {
     val notice = remember(assets) {
         assets.open("NOTICE.txt").bufferedReader().use { it.readText() }
     }
-    AlertDialog(
-        onDismissRequest = back,
-        title = { Text("GNU GPL 3.0") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(paragraphs) { Text(it) }
-                item { HorizontalDivider() }
-                item { Text(notice) }
-            }
-        },
-        confirmButton = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }
-    )
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(paragraphs) { Text(it) }
+        item { HorizontalDivider() }
+        item { Text(notice) }
+    }
 }
 
 @Composable
@@ -203,11 +207,15 @@ private fun LicenseList(open: (String) -> Unit, showProject: () -> Unit) {
 @Composable
 private fun LicenseCard(name: String, libraries: String, external: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // The app theme may differ from the system theme.
+    val dark = colors.surface.luminance() < colors.onSurface.luminance()
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest)
+        colors = CardDefaults.cardColors(
+            containerColor = if (dark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(

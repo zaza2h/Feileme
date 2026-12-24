@@ -10,7 +10,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasAnyDescendant
@@ -20,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertIsSelected
 import com.hitgum.feileme.feature.settings.ReleaseStage
 import com.hitgum.feileme.feature.settings.parseChangelog
@@ -43,7 +47,55 @@ class FeilemeNavigationTest {
     @Test
     fun predictiveSlideLeavesRoomForReleaseAndReversesOnCancel() {
         compose.onNodeWithText(label(R.string.settings)).performClick()
-        val row = compose.onNodeWithText(label(R.string.color_scheme))
+        checkPredictiveSlide(label(R.string.color_scheme))
+    }
+
+    @Test fun aboutUsesTheSameSlideAndReturnsToScrolledSettings() {
+        compose.onNodeWithText(label(R.string.settings)).performClick()
+        compose.onNode(hasScrollToIndexAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .performScrollToNode(hasText(label(R.string.about)))
+        val about = compose.onNodeWithText(label(R.string.about))
+        val originalTop = about.fetchSemanticsNode().boundsInRoot.top
+        about.performClick()
+        compose.waitForIdle()
+        compose.activityRule.scenario.recreate()
+        checkPredictiveSlide(label(R.string.project_home))
+        val dispatcher = compose.activity.onBackPressedDispatcher
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 100f, 0f, 0)) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(BackEventCompat(200f, 100f, 1f, 0)) }
+        compose.onNodeWithText(label(R.string.nav_home)).assertIsDisplayed()
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.onNodeWithText(label(R.string.project_home)).assertDoesNotExist()
+        org.junit.Assert.assertEquals(originalTop, about.fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    @Test fun dataManagementRespectsDisabledPreview() {
+        compose.onNodeWithText(label(R.string.settings)).performClick()
+        fun select(id: Int) {
+            compose.onNode(hasScrollToIndexAction() and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .performScrollToNode(hasText(label(id)))
+            compose.onNodeWithText(label(id)).performClick()
+        }
+        select(R.string.predictive_back)
+        try {
+            select(R.string.data_management)
+            val row = compose.onNodeWithText(label(R.string.backup_now))
+            val start = row.fetchSemanticsNode().boundsInRoot.left
+            val dispatcher = compose.activity.onBackPressedDispatcher
+            compose.runOnIdle { dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 100f, 0f, 0)) }
+            compose.runOnIdle { dispatcher.dispatchOnBackProgressed(BackEventCompat(200f, 100f, 1f, 0)) }
+            org.junit.Assert.assertEquals(start, row.fetchSemanticsNode().boundsInRoot.left, 1f)
+            compose.runOnIdle { dispatcher.onBackPressed() }
+            row.assertDoesNotExist()
+        } finally {
+            select(R.string.predictive_back)
+        }
+    }
+
+    private fun checkPredictiveSlide(text: String) {
+        val row = compose.onNodeWithText(text)
         val start = row.fetchSemanticsNode().boundsInRoot.left
         val width = compose.activity.window.decorView.width
         val dispatcher = compose.activity.onBackPressedDispatcher
@@ -84,24 +136,22 @@ class FeilemeNavigationTest {
     }
 
     @Test
-    fun recordActionUpdatesTheIndexAndCanBeUndone() {
+    fun homeRecordUpdatesTheIndexWithoutOfferingDeletion() {
         compose.onNodeWithText(label(R.string.record_now)).performClick()
-        val saved = label(R.string.record_saved)
+        val justNow = label(R.string.record_just_now)
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodes(hasText(saved)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText(justNow)).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(label(R.string.record_just_now)).assertIsDisplayed()
+        compose.onNodeWithText(justNow).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.record_saved)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.record_delete)).assertDoesNotExist()
 
         compose.onNodeWithText(label(R.string.nav_statistics)).performClick()
         val value = compose.activity.getString(R.string.record_index_value, 3.0)
         compose.onNodeWithText(value).assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.record_undo)).performClick()
-        val resetValue = compose.activity.getString(R.string.record_index_value, 0.0)
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodes(hasText(resetValue)).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.onNodeWithText(label(R.string.record_delete)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.nav_home)).performClick()
-        compose.onNodeWithText(label(R.string.no_records)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.record_just_now)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.record_now)).assertIsEnabled()
     }
 
@@ -126,7 +176,6 @@ class FeilemeNavigationTest {
     @Test
     fun statisticsUpdatesTheEmptyStateForTheSelectedDistribution() {
         compose.onNodeWithText(label(R.string.nav_statistics)).performClick()
-        compose.onNodeWithText(label(R.string.record_undone)).assertDoesNotExist()
         val title = hasText(label(R.string.nav_statistics))
         val list = compose.onNode(hasScrollToIndexAction() and hasAnySibling(title or hasAnyDescendant(title)))
         // Scroll past the chip so the bottom bar cannot intercept it during a tab transition.
@@ -139,6 +188,37 @@ class FeilemeNavigationTest {
         compose.onNodeWithText(label(R.string.weekday_distribution)).performClick().assertIsSelected()
         compose.onNodeWithText(label(R.string.hour_distribution)).performClick().assertIsSelected()
         compose.onNodeWithText(label(R.string.hour_empty)).assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingTabsResetsScrollButKeepsMonthAndTrend() {
+        val vertical = SemanticsProperties.VerticalScrollAxisRange
+        lateinit var list: androidx.compose.ui.test.SemanticsNodeInteraction
+        fun offset() = list.fetchSemanticsNode().config[vertical].value()
+        fun enter(id: Int) {
+            val title = hasText(label(id))
+            compose.onNode(title and hasClickAction()).performClick()
+            list = compose.onNode(hasScrollToIndexAction() and hasAnySibling(title or hasAnyDescendant(title)))
+            org.junit.Assert.assertEquals(0f, offset(), 0f)
+        }
+        fun scrollDown() {
+            list.performTouchInput { swipeUp() }
+            org.junit.Assert.assertTrue(offset() > 0f)
+        }
+        enter(R.string.nav_calendar)
+        compose.onNodeWithContentDescription(label(R.string.previous_month)).performClick()
+        if (list.fetchSemanticsNode().config[vertical].maxValue() > 0f) scrollDown()
+        enter(R.string.nav_statistics)
+        val range = compose.onNodeWithText(label(R.string.last_thirty_days))
+        range.performScrollTo().performClick().assertIsSelected()
+        scrollDown()
+        enter(R.string.settings)
+        scrollDown()
+        enter(R.string.nav_calendar)
+        compose.onNodeWithText(label(R.string.today)).assertIsDisplayed()
+        enter(R.string.nav_statistics)
+        range.performScrollTo().assertIsSelected()
+        enter(R.string.settings)
     }
 
     @Test
@@ -216,6 +296,19 @@ class FeilemeNavigationTest {
         compose.onNodeWithText(latest.version).performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(latest.changes.last()))
         compose.onNodeWithText(latest.changes.last()).assertIsDisplayed()
+        val alpha = compose.onNodeWithText(label(R.string.changelog_alpha))
+        alpha.performScrollTo().performClick()
+        val list = compose.onNode(hasScrollAction())
+        val last = groups.getValue(ReleaseStage.Alpha).last().version
+        list.performScrollToIndex(groups.size - 1)
+        list.performTouchInput { swipeUp() }
+        compose.onNodeWithText(last).assertIsDisplayed()
+        val window = compose.activity.window.decorView
+        val bottomInset = window.rootWindowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+        org.junit.Assert.assertEquals(window.height.toFloat(), list.fetchSemanticsNode().boundsInRoot.bottom, 1f)
+        org.junit.Assert.assertTrue(
+            compose.onNodeWithText(last).fetchSemanticsNode().boundsInRoot.bottom <= window.height - bottomInset
+        )
         compose.onNodeWithContentDescription(label(R.string.back)).performClick()
         compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
     }

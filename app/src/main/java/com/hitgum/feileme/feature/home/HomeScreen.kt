@@ -1,8 +1,15 @@
 package com.hitgum.feileme.feature.home
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.animateFloat
-import com.hitgum.feileme.navigation.rememberBackTransition
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,8 +59,12 @@ import com.hitgum.feileme.R
 import com.hitgum.feileme.ui.components.FeilemeScreen
 import com.hitgum.feileme.ui.theme.FeilemeTheme
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 
-private const val TimelineHandoff = .35f
+private const val OrbMillis = 500
 
 @Composable
 internal fun HomeScreen(
@@ -63,6 +75,7 @@ internal fun HomeScreen(
     fillHours: Int = DefaultFillHours,
     predictiveBack: Boolean = true,
     recordEnabled: Boolean = true,
+    saving: Boolean = false,
     cachedHistory: Lazy<GapHistory>? = null,
     selected: Boolean = true
 ) {
@@ -77,9 +90,38 @@ internal fun HomeScreen(
     var expanded by remember { mutableStateOf(false) }
     // A short trip to a neighbouring tab may leave this page composed.
     LaunchedEffect(selected) { if (!selected) expanded = false }
-    val timeline = rememberBackTransition(expanded && selected, false, predictiveBack, enabled = selected) { expanded = false }
-    val animation = timeline.animateFloat(transitionSpec = { tween(500) }, label = "Timeline") {
-        if (it) 1f else 0f
+    val elapsed = remember { Animatable(0f) }
+    val preview = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var backExit by remember { mutableStateOf(false) }
+    // Preview only the orb and layout. Node exit starts on commit, never on cancellation.
+    PredictiveBackHandler(enabled = selected && expanded) { events ->
+        try {
+            events.collect { event ->
+                if (predictiveBack) preview.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            backExit = true
+            expanded = false
+        } catch (cancelled: CancellationException) {
+            scope.launch { preview.animateTo(0f, tween(120)) }
+            throw cancelled
+        }
+    }
+    LaunchedEffect(expanded && selected) {
+        val open = expanded && selected
+        if (open) {
+            backExit = false
+            if (preview.value > 0f) launch { preview.animateTo(0f, tween(120)) }
+        }
+        val duration = when {
+            open -> TimelineOpenMillis
+            backExit -> 240
+            else -> 500
+        }
+        val target = if (open) TimelineOpenMillis.toFloat() else 0f
+        val distance = kotlin.math.abs(target - elapsed.value) / TimelineOpenMillis
+        elapsed.animateTo(target, tween((duration * distance).toInt(), easing = LinearEasing))
+        if (!open) preview.snapTo(0f)
     }
     val action = stringResource(if (expanded) R.string.collapse_timeline else R.string.expand_timeline)
     FeilemeScreen(
@@ -88,8 +130,10 @@ internal fun HomeScreen(
     ) {
         item(key = "last-record", contentType = "overview") {
             // Composition and measurement must agree on which children exist, even on reversal.
-            val progress = animation.value.coerceIn(0f, 1f)
-            val showTimeline = progress > TimelineHandoff
+            val millis = elapsed.value
+            val progress = FastOutSlowInEasing.transform((millis / OrbMillis).coerceIn(0f, 1f)) *
+                (1f - .24f * preview.value)
+            val showTimeline = millis > TimelineStartMillis
             Layout(modifier = Modifier.fillMaxWidth(), content = {
                 // Measure the viewport separately. Applying fillParentMaxHeight to the
                 // layout itself also caps its height, hiding the button on short screens.
@@ -120,9 +164,9 @@ internal fun HomeScreen(
                     )
                 }
                 if (progress < 1f) {
-                    HomeOverview(current, longest, recordEnabled && selected && !expanded && progress == 0f, onRecord)
+                    HomeOverview(current, longest, recordEnabled && selected && !expanded && progress == 0f, saving, onRecord)
                 }
-                if (showTimeline) IndexTimeline(timelineBands.value)
+                if (showTimeline) IndexTimeline(timelineBands.value, millis)
             }) { children, constraints ->
                 // Animate the inset inside this item without rebuilding the outer list or app bar.
                 val bottom = lerp(32.dp, 0.dp, progress).roundToPx()
@@ -139,20 +183,15 @@ internal fun HomeScreen(
                     children.last().measure(Constraints.fixed(constraints.maxWidth,
                         (height - start).coerceAtLeast(80.dp.roundToPx())))
                 } else null
-                // Leave room for the undo snackbar at the end of a scrollable overview.
-                val clearance = lerp((natural - viewport).coerceIn(0, 40.dp.roundToPx()), 0, progress)
-                layout(constraints.maxWidth, maxOf(height, start + (list?.height ?: 0)) + bottom + clearance) {
+                layout(constraints.maxWidth, maxOf(height, start + (list?.height ?: 0)) + bottom) {
                     header.placeRelative((constraints.maxWidth - header.width) / 2, top)
-                    if (progress < TimelineHandoff) {
+                    if (!showTimeline) {
                         overview?.placeRelativeWithLayer(0, top + header.height) {
-                            alpha = 1f - progress / TimelineHandoff
+                            alpha = 1f - millis / TimelineStartMillis
                             translationY = progress * 64.dp.toPx()
                         }
                     }
-                    list?.placeRelativeWithLayer(0, start) {
-                        alpha = (progress - TimelineHandoff) / (1f - TimelineHandoff)
-                        translationY = (1f - progress) * 32.dp.toPx()
-                    }
+                    list?.placeRelative(0, start)
                 }
             }
         }
@@ -160,7 +199,7 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun HomeOverview(current: HomeGap?, longest: HomeGap?, enabled: Boolean, onRecord: () -> Unit) {
+private fun HomeOverview(current: HomeGap?, longest: HomeGap?, enabled: Boolean, saving: Boolean, onRecord: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,15 +224,46 @@ private fun HomeOverview(current: HomeGap?, longest: HomeGap?, enabled: Boolean,
             }
         }
         Spacer(Modifier.padding(top = 16.dp))
-        Button(
-            onClick = onRecord,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.record_now))
+        RecordNowButton(enabled, saving, onRecord)
+    }
+}
+
+@Composable
+internal fun RecordNowButton(enabled: Boolean, saving: Boolean, onRecord: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressScale = remember { Animatable(1f) }
+    LaunchedEffect(source) {
+        source.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+            when (event) {
+                is PressInteraction.Press ->
+                    pressScale.animateTo(.96f, tween(80, easing = LinearOutSlowInEasing))
+                is PressInteraction.Release -> {
+                    // Even a same-frame tap gets a short, continuous dip before returning.
+                    if (pressScale.value > .98f) {
+                        pressScale.animateTo(.98f, tween(32, easing = LinearOutSlowInEasing))
+                    }
+                    pressScale.animateTo(1f, tween(150))
+                }
+                is PressInteraction.Cancel -> pressScale.animateTo(1f, tween(100))
+            }
         }
+    }
+    val colors = ButtonDefaults.buttonColors()
+    Button(
+        onClick = onRecord,
+        enabled = enabled && !saving,
+        colors = if (enabled && saving) colors.copy(
+            disabledContainerColor = colors.containerColor,
+            disabledContentColor = colors.contentColor
+        ) else colors,
+        interactionSource = source,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).drawWithContent {
+            scale(pressScale.value) { this@drawWithContent.drawContent() }
+        }
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.record_now))
     }
 }
 

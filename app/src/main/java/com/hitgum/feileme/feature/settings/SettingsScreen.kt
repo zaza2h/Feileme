@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
@@ -37,8 +38,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.hitgum.feileme.ui.components.LocalHaptics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -279,12 +281,41 @@ internal fun SettingsRow(
     value: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val width = LocalConfiguration.current.screenWidthDp
-    val stackValue = LocalDensity.current.fontScale > 1.2f || width < 360
-    val supporting = if (stackValue && value != null) {
-        if (summary == null) value else "$value\n$summary"
-    } else summary
+    if (value == null) {
+        SettingsListItem(title, icon, shape, summary, null, onClick, stackValue = false)
+        return
+    }
+    BoxWithConstraints {
+        val measurer = rememberTextMeasurer()
+        val typography = MaterialTheme.typography
+        fun width(text: String, style: TextStyle) =
+            measurer.measure(text, style, softWrap = false).size.width
+
+        // Material 3 ListItem: two outer insets, two slot gaps and a leading icon.
+        val spacing = with(LocalDensity.current) { 4 * 16.dp.roundToPx() + 24.dp.roundToPx() }
+        val labelWidth = maxOf(
+            width(title, typography.bodyLarge),
+            summary?.let { width(it, typography.bodyMedium) } ?: 0
+        )
+        val stackValue = labelWidth + width(value, typography.labelLarge) + spacing > constraints.maxWidth
+        SettingsListItem(title, icon, shape, summary, value, onClick, stackValue)
+    }
+}
+
+@Composable
+private fun SettingsListItem(
+    title: String,
+    icon: @Composable () -> Unit,
+    shape: Shape,
+    summary: String?,
+    value: String?,
+    onClick: (() -> Unit)?,
+    stackValue: Boolean
+) {
     val colors = MaterialTheme.colorScheme
+    val valueContent: (@Composable () -> Unit)? = value?.let {
+        { Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary) }
+    }
     ListItem(
         modifier = Modifier.clip(shape).then(
             if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)
@@ -296,11 +327,20 @@ internal fun SettingsRow(
         ),
         leadingContent = icon,
         headlineContent = { Text(title) },
-        supportingContent = supporting?.let { { Text(it) } },
-        trailingContent = when {
-            value != null && !stackValue -> {
-                { Text(value, style = MaterialTheme.typography.labelLarge, color = colors.primary) }
+        supportingContent = when {
+            stackValue && valueContent != null -> {
+                {
+                    Column {
+                        valueContent()
+                        if (summary != null) Text(summary)
+                    }
+                }
             }
+            summary != null -> { { Text(summary) } }
+            else -> null
+        },
+        trailingContent = when {
+            !stackValue && valueContent != null -> valueContent
             value == null && onClick != null -> {
                 { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) }
             }

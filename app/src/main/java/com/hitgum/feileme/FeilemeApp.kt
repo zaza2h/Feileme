@@ -1,5 +1,6 @@
 package com.hitgum.feileme
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.DisposableEffect
@@ -18,10 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import android.app.AlertDialog as SystemAlertDialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.navigation.compose.rememberNavController
 import com.hitgum.feileme.ui.theme.PaletteSettings
 import com.hitgum.feileme.ui.theme.ThemeMode
 import com.hitgum.feileme.data.RecordStore
@@ -44,9 +44,8 @@ internal fun FeilemeApp(
     onPaletteChange: (PaletteSettings) -> Unit,
     store: RecordStore
 ) {
-    val navController = rememberNavController()
     var selectedTab by rememberSaveable { mutableStateOf(FeilemeTopLevelDestination.Home) }
-    val snackbar = remember { SnackbarHostState() }
+
     val haptics = LocalHaptics.current
     val controller = store.controller
     val records by store.records.collectAsState()
@@ -74,29 +73,32 @@ internal fun FeilemeApp(
         return
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(feedback, error) {
-        val result = feedback ?: return@LaunchedEffect
-        if (error != null) return@LaunchedEffect
-        val label = when {
-            result.failed -> "重试"
-            result.change != null -> context.getString(R.string.record_undo)
-            else -> null
+    val recorded = remember(context) {
+        lazy { Toast.makeText(context.applicationContext, R.string.record_saved, Toast.LENGTH_SHORT) }
+    }
+    val edited = remember(context) {
+        lazy { Toast.makeText(context.applicationContext, R.string.record_edited, Toast.LENGTH_SHORT) }
+    }
+    feedback?.takeIf { error == null }?.let { result ->
+        if (result.failed) {
+            DisposableEffect(context, result) {
+                haptics.failure()
+                val dialog = SystemAlertDialog.Builder(context)
+                    .setMessage(R.string.record_save_failed)
+                    .setNegativeButton(R.string.cancel) { _, _ -> controller.finish(result) }
+                    .setPositiveButton("重试") { _, _ -> controller.finish(result, retry = true) }
+                    .setOnCancelListener { controller.finish(result) }
+                    .show()
+                onDispose { dialog.dismiss() }
+            }
+        } else {
+            LaunchedEffect(result) {
+                haptics.record()
+                val toast = if (result.edit.changes == null) recorded else edited
+                toast.value.show()
+                controller.finish(result)
+            }
         }
-        val message = when {
-            result.failed && result.edit == null -> R.string.record_undo_failed
-            result.failed -> R.string.record_save_failed
-            result.edit == null -> R.string.record_undone
-            result.edit.changes == null -> R.string.record_saved
-            else -> R.string.record_edited
-        }
-        when {
-            result.failed -> haptics.failure()
-            result.edit == null -> haptics.confirm()
-            else -> haptics.record()
-        }
-        val action = snackbar.showSnackbar(context.getString(message), label,
-            duration = if (result.failed) SnackbarDuration.Long else SnackbarDuration.Short)
-        controller.finish(result, action == SnackbarResult.ActionPerformed)
     }
     Column(Modifier.fillMaxSize()) {
         if (error != null) Box(Modifier.statusBarsPadding()) {
@@ -105,12 +107,11 @@ internal fun FeilemeApp(
         FeilemeNavHost(
             fillHours = fillHours,
             onFillHoursChange = onFillHoursChange,
-            navController = navController,
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
             records = records.orEmpty(),
-            recordEnabled = error == null && !saving,
-            snackbar = snackbar,
+            recordsAvailable = error == null,
+            saving = saving,
             onRecordRequest = controller::save,
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
@@ -139,7 +140,6 @@ private fun ReadWarning(message: String, retry: () -> Unit) {
 internal fun MainScaffold(
     selectedTab: FeilemeTopLevelDestination,
     onTabSelected: (FeilemeTopLevelDestination) -> Unit,
-    snackbar: SnackbarHostState,
     content: @Composable () -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -170,32 +170,6 @@ internal fun MainScaffold(
                 (if (useRail) WindowInsetsSides.End else WindowInsetsSides.Horizontal) +
                     WindowInsetsSides.Bottom
             ),
-            snackbarHost = {
-                SnackbarHost(snackbar) { data ->
-                    val colors = MaterialTheme.colorScheme
-                    val width = Modifier.widthIn(max = 240.dp)
-                    val shape = MaterialTheme.shapes.extraLarge
-                    if (data.visuals.actionLabel == null && !data.visuals.withDismissAction) {
-                        Snackbar(
-                            modifier = width.padding(12.dp),
-                            shape = shape,
-                            containerColor = colors.surfaceContainer,
-                            contentColor = colors.onSurface
-                        ) {
-                            Text(data.visuals.message, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                        }
-                    } else {
-                        Snackbar(
-                            snackbarData = data,
-                            modifier = width,
-                            shape = shape,
-                            containerColor = colors.surfaceContainer,
-                            contentColor = colors.onSurface,
-                            actionColor = colors.primary
-                        )
-                    }
-                }
-            },
             bottomBar = {
                 if (!useRail) {
                     val surface = MaterialTheme.colorScheme.surface

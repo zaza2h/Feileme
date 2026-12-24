@@ -5,11 +5,15 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import com.hitgum.feileme.navigation.rememberBackTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,6 +93,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 
 private enum class CalendarLevel { Days, Months, Years }
 
@@ -226,11 +233,36 @@ private fun DayRecordRow(type: RecordType, count: Int, enabled: Boolean, onEdit:
 @Composable
 private fun CalendarViewButtons(view: CalendarView, onSelect: (CalendarView) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val sources = remember { CalendarView.entries.map { MutableInteractionSource() } }
+    val expansion = remember { sources.map { Animatable(0f, visibilityThreshold = 0.0005f) } }
+    sources.forEachIndexed { index, source ->
+        LaunchedEffect(source) {
+            val amount = expansion[index]
+            source.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+                when (event) {
+                    is PressInteraction.Press -> amount.animateTo(0.12f, tween(110))
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        // A scrolling parent can emit press and release in the same frame.
+                        if (event is PressInteraction.Release && amount.value < 0.06f) {
+                            amount.animateTo(0.06f, tween(55))
+                        }
+                        amount.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 480f))
+                    }
+                }
+            }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        CalendarView.entries.forEach { option ->
+        CalendarView.entries.forEachIndexed { index, option ->
+            // Only immediate neighbours give up space. The middle borrows equally from both.
+            val weight = when (option) {
+                CalendarView.Week -> 1f + expansion[0].value - expansion[1].value / 2
+                CalendarView.Month -> 1f + expansion[1].value - expansion[0].value - expansion[2].value
+                CalendarView.Year -> 1f + expansion[2].value - expansion[1].value / 2
+            }
             val active = view == option
             val background by animateColorAsState(
                 if (active) colors.primary else colors.surfaceContainerHigh, label = "View background"
@@ -239,10 +271,13 @@ private fun CalendarViewButtons(view: CalendarView, onSelect: (CalendarView) -> 
                 if (active) colors.onPrimary else colors.onSurface, label = "View label"
             )
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp)
+                Modifier.weight(weight).heightIn(min = 48.dp)
                     .clip(CircleShape)
                     .background(background)
-                    .selectable(selected = active, role = Role.RadioButton) { onSelect(option) },
+                    .selectable(
+                        selected = active, role = Role.RadioButton,
+                        interactionSource = sources[index], indication = ripple()
+                    ) { onSelect(option) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge, color = foreground)

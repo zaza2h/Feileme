@@ -1,6 +1,9 @@
 package com.hitgum.feileme
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import com.hitgum.feileme.feature.settings.SettingsRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -9,6 +12,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -166,16 +172,22 @@ class SettingsScreenTest {
         compose.onNodeWithText("应用锁").assertExists()
         compose.onNodeWithText("关闭").performClick()
         open("开源许可")
+        fun dialogId() = compose.onNode(isDialog()).fetchSemanticsNode().id
+        val licenseWindow = dialogId()
         compose.onNodeWithText("GPL-3.0-only").performScrollTo().performClick()
         compose.onNodeWithText("品牌声明").assertExists()
+        assertEquals(licenseWindow, dialogId())
         compose.onNodeWithText("GNU GENERAL PUBLIC LICENSE", substring = true).assertDoesNotExist()
         compose.onNodeWithText("查看完整协议").performClick()
+        assertEquals(licenseWindow, dialogId())
         compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(
             hasText("GNU GENERAL PUBLIC LICENSE", substring = true)
         )
         compose.onNodeWithText("返回").performClick()
         compose.onNodeWithText("项目开源协议").assertIsDisplayed()
+        assertEquals(licenseWindow, dialogId())
         compose.onNodeWithText("返回").performClick()
+        assertEquals(licenseWindow, dialogId())
         compose.runOnIdle { assertTrue(links.isEmpty()) }
         compose.onNodeWithText("Apache License 2.0").performScrollTo().performClick()
         compose.onNodeWithText("MaterialKolor").performScrollTo().performClick()
@@ -282,6 +294,49 @@ class SettingsScreenTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("数据管理"))
         val lockBottom = compose.onNodeWithText("自动锁定").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue(compose.onNodeWithText("数据管理").fetchSemanticsNode().boundsInRoot.top >= lockBottom)
+    }
+
+    @Test fun valuePlacementTracksAvailableWidthAndFontScale() {
+        val width = mutableIntStateOf(320)
+        val scale = mutableStateOf(1.3f)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply { screenWidthDp = 320 }
+            CompositionLocalProvider(
+                LocalConfiguration provides config,
+                LocalDensity provides Density(LocalDensity.current.density, scale.value)
+            ) {
+                FeilemeTheme(dynamicColor = false) {
+                    Box(Modifier.width(width.intValue.dp)) {
+                        SettingsRow("主题", icon = { Box(Modifier.size(24.dp)) },
+                            summary = "选择应用主题", value = "跟随系统")
+                    }
+                }
+            }
+        }
+        fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        fun checkInline() = assertTrue(bounds("跟随系统").left > bounds("主题").right)
+        fun style(text: String) = mutableListOf<TextLayoutResult>().also { results ->
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        }.single().layoutInput.style
+        fun checkStacked() {
+            assertTrue(bounds("跟随系统").top >= bounds("主题").bottom)
+            assertTrue(bounds("选择应用主题").top >= bounds("跟随系统").bottom)
+            assertTrue(style("跟随系统").color != style("选择应用主题").color)
+        }
+        checkInline()
+        val inline = style("跟随系统")
+        compose.runOnIdle { width.intValue = 200 }
+        checkStacked()
+        val stacked = style("跟随系统")
+        assertEquals(inline.color, stacked.color)
+        assertEquals(inline.fontSize, stacked.fontSize)
+        assertEquals(inline.fontWeight, stacked.fontWeight)
+        compose.runOnIdle { width.intValue = 320 }
+        checkInline()
+        compose.runOnIdle { scale.value = 2f }
+        checkStacked()
     }
 
     @Test fun paletteSpecAlignsWithPaletteStyleAt360Dp() {

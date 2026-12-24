@@ -66,7 +66,8 @@ internal fun AboutBrand(animate: Boolean) {
         ) {
             RocketLogo(launching)
         }
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium,
+            color = colors.onSurface)
         Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleMedium, color = colors.primary)
         Text(
             stringResource(if (launching) R.string.rocket_launched else R.string.about_app_summary),

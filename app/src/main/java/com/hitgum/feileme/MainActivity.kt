@@ -41,7 +41,7 @@ private const val ThemeModeKey = "theme_mode"
 
 class MainActivity : ComponentActivity() {
     override fun onDestroy() {
-        // A new task must not replay a previous task's snackbar over its controls.
+        // A new task must not replay a previous task's feedback.
         if (isFinishing) RecordStore.get(this).controller.dismissFeedback()
         super.onDestroy()
     }
@@ -101,8 +101,10 @@ class MainActivity : ComponentActivity() {
         val initialRevision = store.settingsRevision.value
         setContent {
             val revision by store.settingsRevision.collectAsState()
-            LaunchedEffect(revision) {
-                if (revision != initialRevision) recreate()
+            // Apply restored preferences after the result dialog closes, preserving its window.
+            val transferOpen = activeTransfer?.state != null
+            LaunchedEffect(revision, transferOpen) {
+                if (revision != initialRevision && !transferOpen) recreate()
             }
             val haptics = rememberFeilemeHaptics(preferences)
             var predictiveBack by remember {

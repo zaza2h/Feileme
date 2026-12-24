@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.settings
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -51,7 +52,7 @@ internal fun AutoBackupDialog(
     val keep = retention.intValue
     var enabled by rememberSaveable { mutableStateOf(folder != null) }
     val pending = folder != null && (!enabled || keep != saved)
-    AlertDialog(
+    FeilemeAlertDialog(
         onDismissRequest = close,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -28,10 +28,7 @@ internal data class RecordEdit(
     val operationId = UUID.randomUUID().toString()
 }
 
-internal data class RecordChange(val added: List<FeilemeRecord>, val removed: List<FeilemeRecord>) {
-    var undoId = UUID.randomUUID().toString()
-        internal set
-}
+internal data class RecordChange(val added: List<FeilemeRecord>, val removed: List<FeilemeRecord>)
 
 internal class RecordStore(
     context: Context,
@@ -178,13 +175,6 @@ internal class RecordStore(
         }
     }
 
-    suspend fun undo(change: RecordChange) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            loadIfNeeded()
-            replay(change.undoId) ?: commit(change.removed, change.added, change.undoId)
-        }
-    }
-
     private fun commit(insert: List<FeilemeRecord>, delete: List<FeilemeRecord>, operation: String? = null): RecordChange {
         val current = loadIfNeeded()
         val db = writableDatabase
@@ -207,7 +197,7 @@ internal class RecordStore(
         }
         mutableRecords.value = updatedRecords(current, added, delete)
         if (operation != null) checkpoint("committed")
-        return RecordChange(added, delete).also { if (operation != null) it.undoId = "undo:$operation" }
+        return RecordChange(added, delete)
     }
 
     private fun SQLiteDatabase.insertRecord(record: FeilemeRecord): FeilemeRecord {
@@ -224,7 +214,7 @@ internal class RecordStore(
 
     private fun replay(operation: String): RecordChange? =
         readableDatabase.rawQuery("SELECT result FROM submissions WHERE operation=?", arrayOf(operation)).use {
-            if (it.moveToFirst()) decodeChange(it.getString(0)).apply { undoId = "undo:$operation" } else null
+            if (it.moveToFirst()) decodeChange(it.getString(0)) else null
         }
 
     private fun loadIfNeeded(): List<FeilemeRecord> {

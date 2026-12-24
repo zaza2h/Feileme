@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +41,8 @@ import com.hitgum.feileme.R
 // Material 3 compact-to-medium width breakpoint.
 internal const val MediumWindowWidthDp = 600
 
+internal val LocalTabListState = compositionLocalOf<LazyListState?> { null }
+
 // The app bars require this opt-in on the project's Compose BOM.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +56,7 @@ internal fun FeilemeScreen(
 ) {
     val margin = if (LocalConfiguration.current.screenWidthDp < MediumWindowWidthDp) 16.dp else 24.dp
 
-    val listState = rememberLazyListState()
+    val listState = LocalTabListState.current ?: rememberLazyListState()
     val colors = MaterialTheme.colorScheme
     val barColor by animateColorAsState(
         targetValue = if (colors.surface != Color.Black && listState.canScrollBackward) colors.surfaceContainer else colors.surface,

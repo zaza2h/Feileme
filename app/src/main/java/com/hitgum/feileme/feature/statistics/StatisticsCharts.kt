@@ -1,7 +1,8 @@
 package com.hitgum.feileme.feature.statistics
 
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -131,7 +132,7 @@ internal fun WeekBars(counts: List<Int>) {
 }
 
 @Composable
-internal fun YearMap(data: Statistics, snackbar: SnackbarHostState) {
+internal fun YearMap(data: Statistics) {
     var requested by rememberSaveable(data.today.year) { mutableIntStateOf(data.today.year) }
     val year = requested.coerceIn(data.first?.year ?: data.today.year, data.today.year)
     val start = LocalDate.of(year, 1, 1)
@@ -142,16 +143,14 @@ internal fun YearMap(data: Statistics, snackbar: SnackbarHostState) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatsHeading(stringResource(R.string.stats_year_map))
         val message = stringResource(R.string.stats_first_year, year)
-        val scope = key(year, data.first) { rememberCoroutineScope() }
-        var hintJob by remember(year, data.first) { mutableStateOf<Job?>(null) }
+        val context = LocalContext.current
+        val hint = remember(context, message) {
+            lazy { Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT) }
+        }
         Stepper(stringResource(R.string.stats_year, year), true,
             year < data.today.year, R.string.previous_year, R.string.next_year) { direction ->
             if (direction < 0 && year == (data.first?.year ?: year)) {
-                if (hintJob?.isActive != true) {
-                    hintJob = scope.launch {
-                        snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
-                    }
-                }
+                hint.value.show()
             } else {
                 requested = year + direction
             }
@@ -194,7 +193,7 @@ internal fun YearMap(data: Statistics, snackbar: SnackbarHostState) {
         }
     }
     if (details) {
-        AlertDialog(onDismissRequest = { details = false },
+        FeilemeAlertDialog(onDismissRequest = { details = false },
             title = { Text(stringResource(R.string.stats_year, year)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {

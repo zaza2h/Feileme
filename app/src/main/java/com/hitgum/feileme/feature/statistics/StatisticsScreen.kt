@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.statistics
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.clickable
@@ -50,7 +51,6 @@ internal fun StatisticsScreen(
     records: List<FeilemeRecord> = emptyList(),
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
-    snackbar: SnackbarHostState = remember { SnackbarHostState() },
     cachedStats: Lazy<Statistics>? = null
 ) {
     val data = (cachedStats ?: remember(records, today, zone) { lazy { Statistics(records, today, zone) } })
@@ -74,15 +74,17 @@ internal fun StatisticsScreen(
                         val diff = trend.total - trend.previous
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.record_count, trend.total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Medium)
-                            val change = when {
-                                diff > 0 -> stringResource(R.string.stats_more, diff)
-                                diff < 0 -> stringResource(R.string.stats_less, -diff)
-                                else -> stringResource(R.string.stats_equal)
+                            val period = if (monthly) {
+                                stringResource(R.string.stats_last_year_period)
+                            } else {
+                                val dates = remember(trend, data.today) { trend.comparisonLabel(data.today) }
+                                stringResource(R.string.stats_date_period, dates)
                             }
-                            Caption(
-                                if (monthly) stringResource(R.string.stats_year_previous, trend.previous, change)
-                                else stringResource(R.string.stats_previous, trend.counts.size, trend.previous, change)
-                            )
+                            Caption(when {
+                                diff > 0 -> stringResource(R.string.stats_more, period, diff)
+                                diff < 0 -> stringResource(R.string.stats_less, period, -diff)
+                                else -> stringResource(R.string.stats_equal, period)
+                            })
                             if (trend.total == 0) {
                                 Caption(stringResource(R.string.trend_empty, stringResource(ranges[selected])))
                             } else {
@@ -123,7 +125,7 @@ internal fun StatisticsScreen(
         }
         item("year") {
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Box(Modifier.fillMaxWidth().padding(16.dp)) { YearMap(data, snackbar) }
+                Box(Modifier.fillMaxWidth().padding(16.dp)) { YearMap(data) }
             }
         }
         item("totals") { LifetimeSection(data) }
@@ -330,11 +332,10 @@ private fun ScoreCard(data: Statistics) {
         }
     }
     if (dialog == 3) {
-        if (display.showLevel) RealmDialog(data.progression) { dialog = 0 }
-        else if (display.showExperience) ExperienceDialog(data.progression) { dialog = 0 }
+        if (display.showLevel || display.showExperience) RealmDialog(data.progression) { dialog = 0 }
     } else if (dialog != 0) {
         val info = dialog == 2
-        AlertDialog(onDismissRequest = { dialog = 0 },
+        FeilemeAlertDialog(onDismissRequest = { dialog = 0 },
             title = { Text(stringResource(if (info) R.string.stats_index_info else R.string.stats_history)) },
             text = {
                 when {
@@ -412,6 +413,14 @@ private fun Choices(labels: List<Int>, selected: Int, select: (Int) -> Unit) {
             }
         }
     }
+}
+
+internal fun Trend.comparisonLabel(today: LocalDate): String {
+    val first = comparison.start
+    val last = comparison.endInclusive
+    fun date(day: LocalDate, year: Boolean) =
+        (if (year) "${day.year}年" else "") + "${day.monthValue}月${day.dayOfMonth}日"
+    return "${date(first, first.year != today.year)}–${date(last, last.year != first.year)}"
 }
 
 @Composable

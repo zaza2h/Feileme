@@ -76,11 +76,13 @@ class RecoveryTest {
         open().use { store ->
             val replay = store.edit(edit)
             assertEquals(saved, replay)
-            store.edit(edit.copy())
-            assertEquals(6, store.load().size)
-            store.undo(replay)
-            store.undo(saved)
-            assertEquals(3, store.load().size)
+            val second = store.edit(edit.copy())
+            assertEquals(saved.added + second.added, store.load())
+            val deletion = edit.copy(delta = -1, changes = RecordChange(emptyList(), listOf(saved.added[1])))
+            val deleted = store.edit(deletion)
+            assertEquals(deleted, store.edit(deletion))
+            assertEquals(saved, store.edit(edit))
+            assertEquals(saved.added - saved.added[1] + second.added, store.refresh())
         }
     }
 
@@ -119,8 +121,8 @@ class RecoveryTest {
             val replay = store.edit(edit)
             assertEquals(2, replay.added.size)
             assertEquals(replay.added, store.load())
-            store.undo(replay)
-            assertTrue(store.load().isEmpty())
+            assertEquals(replay, store.edit(edit))
+            assertEquals(replay.added, store.refresh())
         }
     }
 

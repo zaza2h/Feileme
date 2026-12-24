@@ -58,7 +58,7 @@ class WriteLifecycleTest {
 
     @Test fun saveFinishesOnceAfterRecreation() = recreateWhilePaused("committed") { store, recreate ->
         val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, ZoneOffset.UTC, 2)
-        compose.runOnIdle { store.controller.save(edit) }
+        compose.runOnIdle { repeat(3) { store.controller.save(edit) } }
         recreate()
         compose.waitUntil(5000) { !store.controller.saving.value }
         assertEquals(2, store.controller.feedback.value?.change?.added?.size)

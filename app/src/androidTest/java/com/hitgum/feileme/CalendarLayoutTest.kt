@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -37,6 +42,70 @@ import org.junit.Test
 
 class CalendarLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun deletionColorSpreadsFromTouchThenFillsRow() {
+        var timeout = 0L
+        val day = LocalDate.of(2026, 12, 16)
+        val now = day.atTime(13, 0).toInstant(ZoneOffset.UTC)
+        compose.setContent {
+            timeout = LocalViewConfiguration.current.longPressTimeoutMillis
+            FeilemeTheme(dynamicColor = false) {
+                EditCountDialog(RecordType.MASTURBATION, day, day,
+                    listOf(FeilemeRecord(1L, now)), true, {}, ZoneOffset.UTC,
+                    Clock.fixed(now, ZoneOffset.UTC)) {}
+            }
+        }
+        val row = compose.onNodeWithText("第 1 次")
+        fun samples() = row.captureToImage().toPixelMap().let {
+            it[it.width / 6, it.height / 6] to it[it.width * 5 / 6, it.height / 6]
+        }
+        // Compare tint so the platform press overlay and rounding don't affect the check.
+        fun Color.redTint() = red - green
+        val idle = samples()
+        compose.mainClock.autoAdvance = false
+        try {
+            row.performTouchInput { down(percentOffset(.16f, .5f)) }
+            compose.mainClock.advanceTimeBy(timeout + 112)
+            row.assertIsSelected()
+            val middle = samples()
+            org.junit.Assert.assertTrue(middle.first.redTint() > middle.second.redTint() + .04f)
+            row.performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(600)
+            val filled = samples()
+            assertEquals(filled.first.redTint(), filled.second.redTint(), .015f)
+            org.junit.Assert.assertTrue(filled.second.redTint() > idle.second.redTint() + .04f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(idle.first.redTint(), samples().first.redTint(), .015f)
+    }
+
+    @Test fun calendarButtonsShareWidthOnPressAndResetOnCancelOrRelease() {
+        compose.setContent {
+            FeilemeTheme(dynamicColor = false) { CalendarScreen(today = LocalDate.of(2026, 12, 1)) }
+        }
+        val week = compose.onNodeWithText("周")
+        val month = compose.onNodeWithText("月")
+        val year = compose.onNodeWithText("年")
+        fun widths() = listOf(week, month, year).map { it.fetchSemanticsNode().boundsInRoot.width }
+        val initial = widths()
+        month.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(400)
+        val middle = widths()
+        org.junit.Assert.assertTrue(middle[1] > initial[1] && middle[0] < initial[0])
+        assertEquals(middle[0], middle[2], 2f)
+        month.performTouchInput { cancel() }
+        assertEquals(initial, widths())
+        week.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(400)
+        val edge = widths()
+        org.junit.Assert.assertTrue(edge[0] > initial[0] && edge[1] < initial[1])
+        assertEquals(initial[2], edge[2], 1f)
+        week.performTouchInput { up() }
+        week.assertIsSelected()
+        assertEquals(initial, widths())
+    }
 
     @Test
     fun largeCountDialogKeepsControlsStableAtTen() {
@@ -82,6 +151,29 @@ class CalendarLayoutTest {
         compose.onNodeWithText(label).performScrollTo().performClick()
         compose.onNodeWithContentDescription("增加一次").performClick()
         compose.onNodeWithText("保存").performClick()
+    }
+
+    @Test fun countAndTimeEditorsKeepOneDialogAcrossRepeatedSwitches() {
+        val day = LocalDate.of(2026, 1, 1)
+        val now = day.atTime(16, 0).toInstant(ZoneOffset.UTC)
+        val record = FeilemeRecord(42, now)
+        compose.setContent {
+            FeilemeTheme(dynamicColor = false) {
+                EditCountDialog(record.type, day, day, listOf(record), true,
+                    { error("Closing the time editor must keep the count editor open") },
+                    ZoneOffset.UTC, Clock.fixed(now, ZoneOffset.UTC)) {}
+            }
+        }
+        fun dialogId() = compose.onNode(isDialog()).fetchSemanticsNode().id
+        val original = dialogId()
+        repeat(3) {
+            compose.onNodeWithText("16:00").performClick()
+            compose.onNodeWithText("第 1 次的时间").assertIsDisplayed()
+            assertEquals(original, dialogId())
+            compose.onNodeWithText(if (it == 1) "确定" else "取消").performClick()
+            compose.onNodeWithText("16:00").assertIsDisplayed()
+            assertEquals(original, dialogId())
+        }
     }
 
     @Test fun editTimeAndDiscardTemporaryAdditions() {

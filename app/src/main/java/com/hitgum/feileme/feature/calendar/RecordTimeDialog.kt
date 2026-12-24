@@ -35,11 +35,17 @@ internal fun FeilemeRecord.timeLabel(zone: ZoneId): String {
     }
 }
 
+internal class RecordTimeContent(
+    val title: @Composable () -> Unit,
+    val text: @Composable () -> Unit,
+    val confirmButton: @Composable () -> Unit
+)
+
 @Composable
-internal fun RecordTimeDialog(
+internal fun recordTimeContent(
     index: Int, entry: FeilemeRecord, zone: ZoneId, clock: Clock,
-    dismiss: () -> Unit, confirm: (FeilemeRecord) -> Unit
-) {
+    confirm: (FeilemeRecord) -> Unit
+): RecordTimeContent {
     val local = entry.local(zone)
     var mode by rememberSaveable { mutableStateOf(entry.precision) }
     var hour by rememberSaveable {
@@ -60,8 +66,7 @@ internal fun RecordTimeDialog(
         unchanged -> entry
         else -> FeilemeRecord.entry(entry.id, entry.type, local.toLocalDate(), zone, clock.instant(), mode, h, m)
     }
-    AlertDialog(
-        onDismissRequest = dismiss,
+    return RecordTimeContent(
         title = { Text(stringResource(R.string.entry_time_title, index + 1)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -108,7 +113,6 @@ internal fun RecordTimeDialog(
                 if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             Button(onClick = { candidate?.let(confirm) }, enabled = candidate != null) {
                 Text(stringResource(R.string.entry_time_confirm))

@@ -4,6 +4,7 @@ import com.hitgum.feileme.data.FeilemeRecord
 import com.hitgum.feileme.data.RecordType
 import com.hitgum.feileme.data.TimePrecision
 import com.hitgum.feileme.feature.statistics.Statistics
+import com.hitgum.feileme.feature.statistics.comparisonLabel
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -11,6 +12,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StatisticsTest {
+    @Test fun trendComparisonDatesFollowTheCountedPeriod() {
+        fun label(day: String, range: Int): String {
+            val today = LocalDate.parse(day)
+            return Statistics(emptyList(), today, ZoneOffset.UTC).trend(range).comparisonLabel(today)
+        }
+        assertEquals("12月11日–12月17日", label("2026-12-24", 0))
+        assertEquals("2025年12月28日–2026年1月3日", label("2026-01-10", 0))
+        assertEquals("2025年12月3日–2026年1月1日", label("2026-01-31", 1))
+        assertEquals("2022年3月1日–2023年2月28日", label("2024-02-29", 2))
+        assertEquals("2025年1月1日–12月24日", label("2026-12-24", 2))
+    }
+
     @Test fun largeHistoryAcrossLocalMidnight() {
         val midnight = LocalDate.of(2025, 1, 2)
         val east = ZoneOffset.ofHours(8)

@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.settings
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import android.app.Application
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -152,29 +153,22 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
             }
         }
     }
-    if (state == TransferState.Busy) {
-        AlertDialog(
-            onDismissRequest = {}, confirmButton = {},
-            title = { Text(stringResource(R.string.transfer_busy)) },
-            text = { LinearProgressIndicator() }
-        )
-        return
-    }
     fun close() = transfer.dismiss()
     val title = when (state) {
+        TransferState.Busy -> R.string.transfer_busy
         is TransferState.Restore -> R.string.restore_title
         TransferState.Export -> R.string.export_records
         is TransferState.Preview -> if (state.byDayIn == null) R.string.import_records else R.string.import_zhengqi
-        else -> R.string.transfer_result
+        is TransferState.Result -> R.string.transfer_result
     }
-    AlertDialog(
+    FeilemeAlertDialog(
         onDismissRequest = ::close,
         title = { Text(stringResource(title)) },
         text = {
             val message = when (state) {
                 is TransferState.Restore -> {
                     RestoreOptions(state, transfer::select)
-                    return@AlertDialog
+                    return@FeilemeAlertDialog
                 }
                 TransferState.Export -> stringResource(R.string.export_warning)
                 is TransferState.Preview -> if (state.byDayIn != null) {
@@ -185,12 +179,15 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
                     R.string.import_preview, state.records.size, state.added, state.records.size - state.added
                 )
                 is TransferState.Result -> stringResource(state.message, state.count)
-                TransferState.Busy -> return@AlertDialog
+                TransferState.Busy -> {
+                    LinearProgressIndicator()
+                    return@FeilemeAlertDialog
+                }
             }
             Text(message, Modifier.verticalScroll(rememberScrollState()))
         },
         dismissButton = {
-            if (state !is TransferState.Result) {
+            if (state !is TransferState.Result && state != TransferState.Busy) {
                 TextButton(onClick = ::close) { Text(stringResource(R.string.cancel)) }
             }
         },
@@ -208,7 +205,8 @@ internal fun TransferDialog(transfer: RecordTransfer, chooseLocation: () -> Unit
                 is TransferState.Preview -> TextButton(onClick = { transfer.merge(state) }) {
                     Text(stringResource(R.string.merge_records))
                 }
-                else -> TextButton(onClick = ::close) { Text(stringResource(android.R.string.ok)) }
+                is TransferState.Result -> TextButton(onClick = ::close) { Text(stringResource(android.R.string.ok)) }
+                TransferState.Busy -> Unit
             }
         }
     )

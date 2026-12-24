@@ -164,11 +164,9 @@
     <string name="record_now">记录现在</string>
     <string name="record_saved">已记录</string>
     <string name="record_edited">已保存修改</string>
-    <string name="record_undone">已撤销</string>
-    <string name="record_undo">撤销</string>
+    <string name="record_delete">删除</string>
     <string name="record_load_failed">无法读取本地记录</string>
     <string name="record_save_failed">保存失败，请重试</string>
-    <string name="record_undo_failed">撤销失败，修改仍已保存</string>
     <string name="dismiss">知道了</string>
     <string name="since_last_record">距上次记录</string>
     <string name="no_records">尚无记录</string>

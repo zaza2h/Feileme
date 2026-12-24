@@ -10,7 +10,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-internal data class Trend(val start: LocalDate, val counts: List<Int>, val previous: Int) {
+internal data class Trend(
+    val start: LocalDate,
+    val counts: List<Int>,
+    val comparison: ClosedRange<LocalDate>,
+    val previous: Int
+) {
     val total = counts.sum()
 }
 
@@ -102,20 +107,19 @@ internal class Statistics(records: List<FeilemeRecord>, val today: LocalDate, zo
 
     private fun calculateTrend(range: Int): Trend {
         if (range == 2) {
-            val previousEnd = today.minusYears(1)
             val start = today.withDayOfMonth(1).minusMonths(11)
-            val previousStart = start.minusYears(1)
+            val comparison = start.minusYears(1)..today.minusYears(1)
             val months = IntArray(12)
             for ((day, count) in days) {
                 if (day >= start) months[ChronoUnit.MONTHS.between(start, day).toInt()] += count
             }
-            return Trend(start, months.toList(),
-                days.entries.sumOf { if (it.key >= previousStart && it.key <= previousEnd) it.value else 0 })
+            return Trend(start, months.toList(), comparison,
+                days.entries.sumOf { if (it.key in comparison) it.value else 0 })
         }
         val size = if (range == 0) 7 else 30
         val start = today.minusDays(size - 1L)
-        val previousStart = start.minusDays(size.toLong())
-        return Trend(start, List(size) { days[start.plusDays(it.toLong())] ?: 0 },
-            days.entries.sumOf { if (it.key >= previousStart && it.key < start) it.value else 0 })
+        val comparison = start.minusDays(size.toLong())..start.minusDays(1)
+        return Trend(start, List(size) { days[start.plusDays(it.toLong())] ?: 0 }, comparison,
+            days.entries.sumOf { if (it.key in comparison) it.value else 0 })
     }
 }

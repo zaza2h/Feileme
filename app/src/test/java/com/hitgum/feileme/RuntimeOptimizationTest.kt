@@ -64,13 +64,13 @@ class RuntimeOptimizationTest {
         assertEquals(4, stats.trend(0).total)
     }
 
-    @Test fun largeHistoryEditAndUndoKeepTimeAndIdOrder() {
+    @Test fun largeHistoryEditAndDeletionKeepTimeAndIdOrder() {
         val rows = List(50_000) { FeilemeRecord(it + 1L, Instant.ofEpochSecond(it / 2L * 3600)) }
         val removed = listOf(rows.first(), rows[1234], rows.last())
         val added = removed.reversed().map { it.copy(time = rows[301].time) }
         val result = updatedRecords(rows, added, removed)
         assertEquals(((rows - removed.toSet()) + added).sortedWith(compareBy({ it.time }, { it.id })), result)
-        assertEquals(rows, updatedRecords(result, removed, added))
+        assertEquals(rows - removed.toSet(), updatedRecords(result, emptyList(), added))
         val today = rows.last().local(ZoneOffset.UTC).toLocalDate()
         val stats = Statistics(result, today, ZoneOffset.UTC)
         assertEquals(rows.size, stats.total)

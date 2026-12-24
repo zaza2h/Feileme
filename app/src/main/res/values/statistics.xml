@@ -6,7 +6,7 @@
     <string name="stats_xp_record">记录经验</string>
     <string name="stats_xp_natural">自然经验</string>
     <string name="stats_xp_value">%1$d EXP</string>
-    <string name="stats_xp_explanation">每天有打胶记录可得 10 EXP，同一天只算一次。遗精不计入。\n\n从首次打胶记录的次日起，每过一个自然日增加 2 EXP。无需签到，经验不随时间衰减。\n\n补录、删除或撤销时，按保留的记录和最早日期重新计算。全部删除后回到凡人。</string>
+    <string name="stats_xp_explanation">每天有打胶记录可得 10 EXP，同一天只算一次。遗精不计入。\n\n从首次打胶记录的次日起，每过一个自然日增加 2 EXP。无需签到，经验不随时间衰减。\n\n补录、修改或删除时，按保留的记录和最早日期重新计算。全部删除后回到凡人。</string>
     <string name="stats_level_xp">%1$d / %2$d EXP</string>
     <string name="stats_level_current">当前</string>
     <string name="stats_show_all">查看全部</string>
@@ -27,11 +27,11 @@
     <string name="stats_latest">最近一次间隔</string>
     <string name="stats_gap_note">只计算时间准确且相邻的记录之间的间隔</string>
     <string name="stats_gap_empty">需要两条相邻且时间准确的记录才能计算间隔</string>
-    <string name="stats_previous">前 %1$d 天有 %2$d 次，最近 %1$d 天%3$s</string>
-    <string name="stats_year_previous">上年同期有 %1$d 次，近 12 个月%2$s</string>
-    <string name="stats_equal">次数相同</string>
-    <string name="stats_more">多了 %1$d 次</string>
-    <string name="stats_less">少了 %1$d 次</string>
+    <string name="stats_equal">与%1$s持平</string>
+    <string name="stats_more">较%1$s增加 %2$d 次</string>
+    <string name="stats_less">较%1$s减少 %2$d 次</string>
+    <string name="stats_date_period">" %1$s "</string>
+    <string name="stats_last_year_period">去年同期</string>
     <string name="stats_before">上一项</string>
     <string name="stats_after">下一项</string>
     <string name="stats_point">%1$s\u3000%2$d 次</string>

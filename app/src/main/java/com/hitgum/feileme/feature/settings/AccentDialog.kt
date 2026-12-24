@@ -1,5 +1,6 @@
 package com.hitgum.feileme.feature.settings
 
+import com.hitgum.feileme.ui.components.FeilemeAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -85,7 +86,7 @@ internal fun AccentDialog(palette: PaletteSettings, onDismiss: () -> Unit, onApp
         hex = value.rgb.hex()
     }
 
-    AlertDialog(
+    FeilemeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.color_scheme)) },
         text = {

@@ -4,7 +4,6 @@ Lcom/hitgum/feileme/data/RecordStore;
 Lcom/hitgum/feileme/data/RecordStore$Companion;
 Lcom/hitgum/feileme/data/RecordStore$load$2;
 Lcom/hitgum/feileme/FeilemeAppKt;
-Lcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;
 Lcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;
 Lcom/hitgum/feileme/feature/home/DotShader;
 Lcom/hitgum/feileme/feature/home/GapHistory;
@@ -85,10 +84,7 @@ SLcom/hitgum/feileme/data/RecordStore$load$2;->create(Ljava/lang/Object;Lkotlin/
 SLcom/hitgum/feileme/data/RecordStore$load$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 SLcom/hitgum/feileme/FeilemeAppKt;->FeilemeApp(ILkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 SLcom/hitgum/feileme/FeilemeAppKt;->DestinationIcon(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;ZLandroidx/compose/runtime/Composer;I)V
-SLcom/hitgum/feileme/FeilemeAppKt;->MainScaffold(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Landroidx/compose/material3/SnackbarHostState;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
-SLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;-><init>(Lcom/hitgum/feileme/data/RecordStore;Landroidx/compose/material3/SnackbarHostState;Ljava/lang/String;Lkotlin/coroutines/Continuation;)V
-SLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SLcom/hitgum/feileme/FeilemeAppKt$FeilemeApp$1$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
+SLcom/hitgum/feileme/FeilemeAppKt;->MainScaffold(Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;-><clinit>()V
 SLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;-><init>()V
 SLcom/hitgum/feileme/feature/home/ComposableSingletons$HomeScreenKt;->getLambda$-940088588$app()Lkotlin/jvm/functions/Function3;
@@ -183,7 +179,7 @@ SLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$1$1;-><i
 SLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;-><init>(Landroidx/compose/animation/core/SeekableTransitionState;Ljava/lang/Object;Ljava/lang/Object;Landroidx/compose/runtime/MutableState;Lkotlin/coroutines/Continuation;)V
 SLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
 SLcom/hitgum/feileme/navigation/BackTransitionKt$rememberBackTransition$2$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-SLcom/hitgum/feileme/navigation/FeilemeNavHostKt;->FeilemeNavHost(ILkotlin/jvm/functions/Function1;Landroidx/navigation/NavHostController;Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Ljava/util/List;ZLandroidx/compose/material3/SnackbarHostState;Lkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+SLcom/hitgum/feileme/navigation/FeilemeNavHostKt;->FeilemeNavHost(ILkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;Lkotlin/jvm/functions/Function1;Ljava/util/List;ZZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/ThemeMode;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;Lcom/hitgum/feileme/ui/theme/PaletteSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 SLcom/hitgum/feileme/navigation/FeilemeNavHostKt$WhenMappings;-><clinit>()V
 SLcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;-><clinit>()V
 SLcom/hitgum/feileme/navigation/FeilemeTopLevelDestination;-><init>(Ljava/lang/String;ILjava/lang/String;ILandroidx/compose/ui/graphics/vector/ImageVector;Landroidx/compose/ui/graphics/vector/ImageVector;)V
