@@ -1,0 +1,38 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_record"
+        android:icon="@drawable/shortcut_quick_record"
+        android:shortcutShortLabel="@string/shortcut_quick_record">
+        <intent
+            android:action="com.hitgum.feileme.shortcut.quick_record"
+            android:targetPackage="${applicationId}"
+            android:targetClass="com.hitgum.feileme.ShortcutEntry" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="timer"
+        android:icon="@drawable/shortcut_timer"
+        android:shortcutShortLabel="@string/shortcut_timer">
+        <intent
+            android:action="com.hitgum.feileme.shortcut.timer"
+            android:targetPackage="${applicationId}"
+            android:targetClass="com.hitgum.feileme.ShortcutEntry" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="calendar"
+        android:icon="@drawable/shortcut_calendar"
+        android:shortcutShortLabel="@string/shortcut_calendar">
+        <intent
+            android:action="com.hitgum.feileme.shortcut.calendar"
+            android:targetPackage="${applicationId}"
+            android:targetClass="com.hitgum.feileme.ShortcutEntry" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="statistics"
+        android:icon="@drawable/shortcut_statistics"
+        android:shortcutShortLabel="@string/shortcut_statistics">
+        <intent
+            android:action="com.hitgum.feileme.shortcut.statistics"
+            android:targetPackage="${applicationId}"
+            android:targetClass="com.hitgum.feileme.ShortcutEntry" />
+    </shortcut>
+</shortcuts>

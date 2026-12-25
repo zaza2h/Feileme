@@ -15,7 +15,8 @@ internal data class FeilemeRecord(
     val type: RecordType = RecordType.MASTURBATION,
     val precision: TimePrecision = TimePrecision.EXACT,
     val latestPossible: Instant = time,
-    val recordedZone: String? = null
+    val recordedZone: String? = null,
+    val durationMs: Long? = null
 ) : Serializable {
     val exact get() = precision == TimePrecision.EXACT
     fun local(zone: ZoneId) = time.atZone(recordedZone?.let(ZoneId::of) ?: zone)

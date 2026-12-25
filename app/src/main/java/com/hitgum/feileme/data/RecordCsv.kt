@@ -7,15 +7,18 @@ import java.time.ZoneId
 
 internal object RecordCsv {
     private const val header = "feileme_v1_type,time_utc,precision,latest_utc,recorded_zone"
+    private const val timedHeader = "$header,duration_ms"
     private const val legacyHeader = "daymark_v1_type,time_utc,precision,latest_utc,recorded_zone"
     const val maxRecords = 50000
 
     fun write(records: List<FeilemeRecord>, output: OutputStream) {
         require(records.size in 1..maxRecords)
         val writer = output.bufferedWriter()
-        writer.write("$header\r\n")
+        val timed = records.any { it.durationMs != null }
+        writer.write((if (timed) timedHeader else header) + "\r\n")
         for (r in records) {
-            writer.write("${r.type},${r.time},${r.precision},${r.latestPossible},${r.recordedZone.orEmpty()}\r\n")
+            val duration = if (timed) ",${r.durationMs ?: ""}" else ""
+            writer.write("${r.type},${r.time},${r.precision},${r.latestPossible},${r.recordedZone.orEmpty()}$duration\r\n")
         }
         writer.flush()
     }
@@ -34,11 +37,12 @@ internal object RecordCsv {
             }
         }
         val sourceHeader = line()?.removePrefix("\uFEFF")
-        require(sourceHeader == header || sourceHeader == legacyHeader)
+        val timed = sourceHeader == timedHeader
+        require(timed || sourceHeader == header || sourceHeader == legacyHeader)
         return buildList {
             while (true) {
                 val fields = line()?.split(',') ?: break
-                require(size < maxRecords && fields.size == 5)
+                require(size < maxRecords && fields.size == (if (timed) 6 else 5))
                 val type = RecordType.valueOf(fields[0])
                 val start = Instant.parse(fields[1])
                 val precision = TimePrecision.valueOf(fields[2])
@@ -57,7 +61,9 @@ internal object RecordCsv {
                         0, type, local.toLocalDate(), local.zone, end, precision, local.hour
                     ))
                 }
-                add(record)
+                val duration = fields.getOrNull(5)?.ifEmpty { null }?.toLong()
+                require(duration == null || (type == RecordType.MASTURBATION && duration >= 0))
+                add(record.copy(durationMs = duration))
             }
             require(isNotEmpty())
         }

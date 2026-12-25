@@ -17,7 +17,28 @@ abstract class BundleProjectDocs : DefaultTask() {
     }
 }
 
+// Shortcut intents require a literal package name, including demo/speed suffixes.
+abstract class GenerateShortcuts : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val template: RegularFileProperty
+    @get:Input abstract val packageName: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val xml = outputDir.file("xml/shortcuts.xml").get().asFile
+        xml.parentFile.mkdirs()
+        xml.writeText(template.get().asFile.readText().replace("\${applicationId}", packageName.get()))
+    }
+}
+
 androidComponents.onVariants { variant ->
+    val shortcuts = tasks.register<GenerateShortcuts>("generate${variant.name.replaceFirstChar { it.uppercase() }}Shortcuts") {
+        template.set(layout.projectDirectory.file("src/main/shortcuts.xml"))
+        packageName.set(variant.applicationId)
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(shortcuts, GenerateShortcuts::outputDir)
     val root = rootProject.layout.projectDirectory
     val task = tasks.register<BundleProjectDocs>("bundle${variant.name.replaceFirstChar { it.uppercase() }}ProjectDocs") {
         documents.from(root.file("CHANGELOG.txt"), root.file("LICENSE"), root.file("NOTICE.txt"))
@@ -37,8 +58,9 @@ android {
         applicationId = "com.hitgum.feileme"
         minSdk = 31
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.0.1"
+        versionCode = 14
+        versionName = "1.1.0"
+        buildConfigField("int", "TIMER_RATE", "1")
         // Use -PgpuWaterOrb=false to compare against Canvas on supported devices.
         buildConfigField("boolean", "GPU_WATER_ORB",
             providers.gradleProperty("gpuWaterOrb").getOrElse("true").toBoolean().toString())
@@ -47,6 +69,13 @@ android {
     }
 
     buildTypes {
+        create("speed") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".speed"
+            versionNameSuffix = "-speed"
+            buildConfigField("int", "TIMER_RATE", "600")
+            matchingFallbacks += "debug"
+        }
         create("demo") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".demo"

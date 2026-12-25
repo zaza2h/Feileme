@@ -1,6 +1,13 @@
 package com.hitgum.feileme
 
 import android.os.Bundle
+import android.content.Intent
+import com.hitgum.feileme.feature.timer.OpenTimer
+import com.hitgum.feileme.feature.timer.showTimer
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.hitgum.feileme.ui.components.LocalHaptics
 import com.hitgum.feileme.ui.components.rememberFeilemeHaptics
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +46,35 @@ private const val FillHoursKey = "water_fill_hours"
 private const val PredictiveBackKey = "predictive_back"
 private const val ThemeModeKey = "theme_mode"
 
+internal enum class LaunchRequest { QuickRecord, Timer, Calendar, Statistics }
+
+private fun Intent.launchRequest(): LaunchRequest? {
+    if (action == OpenTimer) return LaunchRequest.Timer
+    // Only the private launcher alias may initiate a write. Recents must never replay it.
+    if (component?.className != "com.hitgum.feileme.ShortcutEntry" ||
+        flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    return when (action) {
+        "com.hitgum.feileme.shortcut.quick_record" -> LaunchRequest.QuickRecord
+        "com.hitgum.feileme.shortcut.timer" -> LaunchRequest.Timer
+        "com.hitgum.feileme.shortcut.calendar" -> LaunchRequest.Calendar
+        "com.hitgum.feileme.shortcut.statistics" -> LaunchRequest.Statistics
+        else -> null
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    private var launchRequest by mutableStateOf<LaunchRequest?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.launchRequest()?.let { launchRequest = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pending_launch", launchRequest?.name)
+    }
+
     override fun onDestroy() {
         // A new task must not replay a previous task's feedback.
         if (isFinishing) RecordStore.get(this).controller.dismissFeedback()
@@ -98,6 +133,16 @@ class MainActivity : ComponentActivity() {
         )
 
         val store = RecordStore.get(this)
+        launchRequest = if (savedInstanceState != null) {
+            savedInstanceState.getString("pending_launch")?.let { name ->
+                LaunchRequest.entries.find { it.name == name }
+            }
+        } else intent.launchRequest() ?: LaunchRequest.Timer.takeIf { BuildConfig.TIMER_RATE > 1 }
+        lifecycleScope.launch {
+            combine(store.records, store.stopwatch) { records, timer -> (records != null) to timer }
+                .distinctUntilChanged()
+                .collect { (loaded, timer) -> if (loaded && BuildConfig.TIMER_RATE == 1) showTimer(timer) }
+        }
         val initialRevision = store.settingsRevision.value
         setContent {
             val revision by store.settingsRevision.collectAsState()
@@ -153,6 +198,8 @@ class MainActivity : ComponentActivity() {
                         }
                         FeilemeApp(
                             store = store,
+                            launchRequest = launchRequest,
+                            consumeLaunchRequest = { launchRequest = null },
                             fillHours = fillHours,
                             onFillHoursChange = { hours ->
                                 fillHours = hours

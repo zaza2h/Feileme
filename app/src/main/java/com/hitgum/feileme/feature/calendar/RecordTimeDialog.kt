@@ -65,6 +65,7 @@ internal fun recordTimeContent(
         !complete -> null
         unchanged -> entry
         else -> FeilemeRecord.entry(entry.id, entry.type, local.toLocalDate(), zone, clock.instant(), mode, h, m)
+            ?.copy(durationMs = entry.durationMs)
     }
     return RecordTimeContent(
         title = { Text(stringResource(R.string.entry_time_title, index + 1)) },

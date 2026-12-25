@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import com.hitgum.feileme.MainScaffold
+import com.hitgum.feileme.LaunchRequest
 import androidx.compose.ui.Modifier
 import com.hitgum.feileme.ui.theme.PaletteSettings
 import com.hitgum.feileme.ui.theme.ThemeMode
@@ -31,11 +32,16 @@ import com.hitgum.feileme.feature.settings.ChangelogScreen
 import com.hitgum.feileme.feature.settings.SettingsScreen
 import com.hitgum.feileme.feature.statistics.StatisticsScreen
 import java.time.Instant
+import com.hitgum.feileme.data.RecordStore
+import com.hitgum.feileme.feature.timer.*
 
 private const val SlideDurationMillis = 240
 
 @Composable
 internal fun FeilemeNavHost(
+    store: RecordStore,
+    launchRequest: LaunchRequest?,
+    consumeLaunchRequest: () -> Unit,
     fillHours: Int,
     onFillHoursChange: (Int) -> Unit,
     selectedTab: FeilemeTopLevelDestination,
@@ -51,10 +57,12 @@ internal fun FeilemeNavHost(
     palette: PaletteSettings,
     onPaletteChange: (PaletteSettings) -> Unit
 ) {
+    val timer by store.stopwatch.collectAsState()
     val recordEnabled = recordsAvailable && !saving
     val homeRecords = remember(records) { records.filter { it.type == RecordType.MASTURBATION } }
     var current by rememberSaveable { mutableStateOf(FeilemeRoutes.Main) }
     val previous = when (current) {
+        FeilemeRoutes.TimerHistory -> FeilemeRoutes.Timer
         FeilemeRoutes.Main -> null
         FeilemeRoutes.Changelog -> FeilemeRoutes.About
         else -> FeilemeRoutes.Main
@@ -94,6 +102,26 @@ internal fun FeilemeNavHost(
         }
     }
 
+    fun recordNow() {
+        onRecordRequest(RecordEdit(RecordType.MASTURBATION, Instant.now(), java.time.ZoneId.systemDefault(), 1))
+    }
+
+    LaunchedEffect(launchRequest, navigating, recordEnabled) {
+        if (launchRequest == null || navigating) return@LaunchedEffect
+        if (launchRequest == LaunchRequest.QuickRecord && !recordEnabled) return@LaunchedEffect
+        consumeLaunchRequest()
+        current = if (launchRequest == LaunchRequest.Timer) FeilemeRoutes.Timer else FeilemeRoutes.Main
+        when (launchRequest) {
+            LaunchRequest.Timer -> Unit
+            LaunchRequest.Calendar -> onTabSelected(FeilemeTopLevelDestination.Calendar)
+            LaunchRequest.Statistics -> onTabSelected(FeilemeTopLevelDestination.Statistics)
+            LaunchRequest.QuickRecord -> {
+                onTabSelected(FeilemeTopLevelDestination.Home)
+                recordNow()
+            }
+        }
+    }
+
     @Composable
     fun Page(route: String) {
         val onBack: () -> Unit = {
@@ -122,9 +150,12 @@ internal fun FeilemeNavHost(
                                 fillHours = fillHours,
                                 records = home, cachedHistory = history,
                                 now = currentTime,
+                                timerAction = {
+                                    TimerShortcut(timer) { if (route == current) open(FeilemeRoutes.Timer) }
+                                },
                                 recordEnabled = recordsAvailable,
                                 saving = saving,
-                                onRecord = { onRecordRequest(RecordEdit(RecordType.MASTURBATION, Instant.now(), java.time.ZoneId.systemDefault(), 1)) }
+                                onRecord = ::recordNow
                             )
                             FeilemeTopLevelDestination.Calendar -> CalendarScreen(
                                 predictiveBack = predictiveBack,
@@ -151,6 +182,11 @@ internal fun FeilemeNavHost(
                     }
                 }
             }
+            FeilemeRoutes.Timer -> TimerScreen(
+                timer, homeRecords, store, recordEnabled, detailInsets(), onBack,
+                onHistory = { if (route == current) open(FeilemeRoutes.TimerHistory) }
+            )
+            FeilemeRoutes.TimerHistory -> TimerHistory(homeRecords, detailInsets(), onBack)
             FeilemeRoutes.DataManagement -> DataManagementScreen(
                 enabled = recordEnabled, onBack = onBack, modifier = detailInsets()
             )

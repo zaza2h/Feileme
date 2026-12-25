@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.hitgum.feileme.R
 
 object FeilemeRoutes {
+    const val Timer = "timer"
+    const val TimerHistory = "timer-history"
     const val Main = "main"
     const val Settings = "settings"
     const val DataManagement = "data-management"

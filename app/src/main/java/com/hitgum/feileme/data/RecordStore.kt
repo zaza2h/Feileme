@@ -36,7 +36,7 @@ internal class RecordStore(
     private val prefs: SharedPreferences = context.userPreferences,
     private val available: () -> Long = { context.filesDir.usableSpace },
     private val checkpoint: (String) -> Unit = {}
-) : SQLiteOpenHelper(context, databaseName, null, 4) {
+) : SQLiteOpenHelper(context, databaseName, null, 5) {
     val controller by lazy { RecordController(this) }
     private val lock = Mutex()
     private val mutableRecords = MutableStateFlow<List<FeilemeRecord>?>(null)
@@ -46,6 +46,7 @@ internal class RecordStore(
         db.execSQL("CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT, time_ms INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'MASTURBATION')")
         addTimeColumns(db)
         createJournal(db)
+        addTimer(db)
     }
 
     private fun addTimeColumns(db: SQLiteDatabase) {
@@ -60,7 +61,63 @@ internal class RecordStore(
         }
         if (oldVersion < 3) addTimeColumns(db)
         if (oldVersion < 4) createJournal(db)
+        if (oldVersion < 5) addTimer(db)
     }
+
+    private fun addTimer(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE records ADD COLUMN duration_ms INTEGER")
+        db.execSQL("""CREATE TABLE stopwatch (id INTEGER PRIMARY KEY CHECK(id=1),
+            started INTEGER NOT NULL, accumulated INTEGER NOT NULL, wall INTEGER, ticks INTEGER, boot INTEGER)""")
+    }
+
+    private val app = context.applicationContext
+    private val active = MutableStateFlow<Stopwatch?>(null)
+    val stopwatch = active.asStateFlow()
+
+    private fun readTimer(db: SQLiteDatabase): Stopwatch? =
+        db.rawQuery("SELECT started, accumulated, wall, ticks, boot FROM stopwatch", null).use {
+            if (!it.moveToFirst()) return null
+            val anchor = if (it.isNull(2)) null else TimerClock(it.getLong(2), it.getLong(3), it.getInt(4))
+            val saved = Stopwatch(it.getLong(0), it.getLong(1), anchor)
+            val recovered = saved.recover(TimerClock.now(app))
+            if (saved != recovered) db.writeTimer(recovered)
+            recovered
+        }
+
+    private fun SQLiteDatabase.writeTimer(timer: Stopwatch?) {
+        if (timer == null) delete("stopwatch", null, null)
+        else execSQL("INSERT OR REPLACE INTO stopwatch VALUES (1,?,?,?,?,?)",
+            arrayOf<Any?>(timer.started, timer.accumulated, timer.anchor?.wall, timer.anchor?.ticks, timer.anchor?.boot))
+    }
+
+    suspend fun updateTimer(expected: Stopwatch?, action: TimerAction, now: TimerClock): FeilemeRecord? =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                val current = loadIfNeeded()
+                // Ignore a second tap delivered from the previous screen state.
+                if (active.value != expected) return@withLock null
+                when (action) {
+                    TimerAction.Start -> check(expected == null)
+                    TimerAction.Pause -> check(expected?.running == true)
+                    TimerAction.Resume, TimerAction.Discard -> check(expected?.running == false)
+                    TimerAction.Finish -> check(expected != null)
+                }
+                val next = when (action) {
+                    TimerAction.Start -> Stopwatch(now.wall, 0, now)
+                    TimerAction.Pause -> checkNotNull(expected).pause(now)
+                    TimerAction.Resume -> checkNotNull(expected).copy(anchor = now)
+                    TimerAction.Finish, TimerAction.Discard -> null
+                }
+                val db = writableDatabase
+                val added = db.transaction {
+                    writeTimer(next)
+                    if (action == TimerAction.Finish) insertRecord(checkNotNull(expected).record(now)) else null
+                }
+                if (added != null) mutableRecords.value = updatedRecords(current, listOf(added), emptyList())
+                active.value = next
+                added
+            }
+        }
 
     private fun createJournal(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE submissions (operation TEXT PRIMARY KEY, result TEXT NOT NULL)")
@@ -208,6 +265,7 @@ internal class RecordStore(
             put("precision", record.precision.name)
             put("latest_ms", record.latestPossible.toEpochMilli())
             put("recorded_zone", record.recordedZone)
+            put("duration_ms", record.durationMs)
         }
         return record.copy(id = insertOrThrow("records", null, values))
     }
@@ -226,8 +284,9 @@ internal class RecordStore(
     private fun readConfirmed(): List<FeilemeRecord> = try {
         recover(writableDatabase)
         checkpoint("read")
+        active.value = readTimer(writableDatabase)
         readableDatabase.rawQuery(
-            "SELECT id, time_ms, type, precision, COALESCE(latest_ms,time_ms), recorded_zone FROM records ORDER BY time_ms, id", null)
+            "SELECT id, time_ms, type, precision, COALESCE(latest_ms,time_ms), recorded_zone, duration_ms FROM records ORDER BY time_ms, id", null)
             .use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -237,7 +296,8 @@ internal class RecordStore(
                             RecordType.valueOf(cursor.getString(2)),
                             TimePrecision.valueOf(cursor.getString(3)),
                             Instant.ofEpochMilli(cursor.getLong(4)),
-                            cursor.getString(5)
+                            cursor.getString(5),
+                            if (cursor.isNull(6)) null else cursor.getLong(6)
                         ))
                     }
                 }
@@ -298,7 +358,7 @@ private fun encodeChange(added: List<FeilemeRecord>, removed: List<FeilemeRecord
     fun rows(records: List<FeilemeRecord>) = JSONArray().apply {
         records.forEach {
             put(JSONArray().put(it.id).put(it.time.toEpochMilli()).put(it.type.name)
-                .put(it.precision.name).put(it.latestPossible.toEpochMilli()).put(it.recordedZone.orEmpty()))
+                .put(it.precision.name).put(it.latestPossible.toEpochMilli()).put(it.recordedZone.orEmpty()).put(it.durationMs))
         }
     }
     return JSONArray().put(rows(added)).put(rows(removed)).toString()
@@ -310,7 +370,8 @@ private fun decodeChange(value: String): RecordChange {
         val row = array.getJSONArray(index)
         FeilemeRecord(row.getLong(0), Instant.ofEpochMilli(row.getLong(1)),
             RecordType.valueOf(row.getString(2)), TimePrecision.valueOf(row.getString(3)),
-            Instant.ofEpochMilli(row.getLong(4)), row.getString(5).ifEmpty { null })
+            Instant.ofEpochMilli(row.getLong(4)), row.getString(5).ifEmpty { null },
+            if (row.isNull(6)) null else row.getLong(6))
     }
     return RecordChange(rows(change.getJSONArray(0)), rows(change.getJSONArray(1)))
 }

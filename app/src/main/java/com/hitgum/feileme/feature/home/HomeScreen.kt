@@ -5,11 +5,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -33,16 +28,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import com.hitgum.feileme.ui.components.FeilemeActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
@@ -61,8 +53,6 @@ import com.hitgum.feileme.ui.theme.FeilemeTheme
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterIsInstance
 
 private const val OrbMillis = 500
 
@@ -77,7 +67,8 @@ internal fun HomeScreen(
     recordEnabled: Boolean = true,
     saving: Boolean = false,
     cachedHistory: Lazy<GapHistory>? = null,
-    selected: Boolean = true
+    selected: Boolean = true,
+    timerAction: @Composable () -> Unit = {}
 ) {
     val history = cachedHistory?.value ?: remember(records, now.zone) { gapHistory(records, now.zone) }
     val today = now.toLocalDate()
@@ -126,7 +117,7 @@ internal fun HomeScreen(
     val action = stringResource(if (expanded) R.string.collapse_timeline else R.string.expand_timeline)
     FeilemeScreen(
         stringResource(R.string.app_name), modifier,
-        itemSpacing = 0.dp, bottomPadding = 0.dp
+        itemSpacing = 0.dp, bottomPadding = 0.dp, actions = timerAction
     ) {
         item(key = "last-record", contentType = "overview") {
             // Composition and measurement must agree on which children exist, even on reversal.
@@ -230,41 +221,14 @@ private fun HomeOverview(current: HomeGap?, longest: HomeGap?, enabled: Boolean,
 
 @Composable
 internal fun RecordNowButton(enabled: Boolean, saving: Boolean, onRecord: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressScale = remember { Animatable(1f) }
-    LaunchedEffect(source) {
-        source.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
-            when (event) {
-                is PressInteraction.Press ->
-                    pressScale.animateTo(.96f, tween(80, easing = LinearOutSlowInEasing))
-                is PressInteraction.Release -> {
-                    // Even a same-frame tap gets a short, continuous dip before returning.
-                    if (pressScale.value > .98f) {
-                        pressScale.animateTo(.98f, tween(32, easing = LinearOutSlowInEasing))
-                    }
-                    pressScale.animateTo(1f, tween(150))
-                }
-                is PressInteraction.Cancel -> pressScale.animateTo(1f, tween(100))
-            }
-        }
-    }
-    val colors = ButtonDefaults.buttonColors()
-    Button(
+    FeilemeActionButton(
+        label = stringResource(R.string.record_now),
+        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+        enabled = enabled,
+        saving = saving,
         onClick = onRecord,
-        enabled = enabled && !saving,
-        colors = if (enabled && saving) colors.copy(
-            disabledContainerColor = colors.containerColor,
-            disabledContentColor = colors.contentColor
-        ) else colors,
-        interactionSource = source,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).drawWithContent {
-            scale(pressScale.value) { this@drawWithContent.drawContent() }
-        }
-    ) {
-        Icon(Icons.Rounded.Add, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.record_now))
-    }
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

@@ -42,7 +42,9 @@ internal fun FeilemeApp(
     onPredictiveBackChange: (Boolean) -> Unit,
     palette: PaletteSettings,
     onPaletteChange: (PaletteSettings) -> Unit,
-    store: RecordStore
+    store: RecordStore,
+    launchRequest: LaunchRequest? = null,
+    consumeLaunchRequest: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(FeilemeTopLevelDestination.Home) }
 
@@ -105,6 +107,9 @@ internal fun FeilemeApp(
             ReadWarning("读取失败，显示上次结果。已暂停记录写入。", controller::refresh)
         }
         FeilemeNavHost(
+            store = store,
+            launchRequest = launchRequest,
+            consumeLaunchRequest = consumeLaunchRequest,
             fillHours = fillHours,
             onFillHoursChange = onFillHoursChange,
             selectedTab = selectedTab,

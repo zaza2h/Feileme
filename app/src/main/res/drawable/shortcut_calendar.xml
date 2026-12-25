@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="@color/feileme_navy"
+        android:pathData="M24,0A24,24 0,1 1,24,48A24,24 0,1 1,24,0Z" />
+    <path android:strokeColor="@color/feileme_coral" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M16,15H32Q35,15 35,18V32Q35,35 32,35H16Q13,35 13,32V18Q13,15 16,15Z M13,22H35 M19,12V17 M29,12V17 M19,28H21" />
+</vector>

@@ -52,6 +52,7 @@ internal fun FeilemeScreen(
     onBack: (() -> Unit)? = null,
     itemSpacing: Dp = 24.dp,
     bottomPadding: Dp = 32.dp,
+    actions: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
     val margin = if (LocalConfiguration.current.screenWidthDp < MediumWindowWidthDp) 16.dp else 24.dp
@@ -77,6 +78,7 @@ internal fun FeilemeScreen(
                             .semantics { heading() }
                     )
                 },
+                actions = { actions() },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {

@@ -30,6 +30,38 @@ class RecoveryTest {
         app.deleteSharedPreferences(name)
     }
 
+    @Test fun timerSurvivesReopeningAndFinishesOnlyOnce() = runBlocking {
+        val now = TimerClock.now(app)
+        val start = now.copy(wall = now.wall - 5000, ticks = now.ticks - 5000)
+        open().use { store ->
+            store.load()
+            store.updateTimer(null, TimerAction.Start, start)
+            store.updateTimer(store.stopwatch.value, TimerAction.Pause, start.copy(ticks = start.ticks + 1000))
+        }
+        open().use { store ->
+            store.load()
+            assertEquals(1000L, store.stopwatch.value!!.accumulated)
+            store.updateTimer(store.stopwatch.value, TimerAction.Resume, now.copy(ticks = now.ticks - 500))
+        }
+        open().use { store ->
+            store.load()
+            val timer = store.stopwatch.value!!
+            assertTrue(timer.running)
+            store.updateTimer(timer, TimerAction.Finish, now)
+            assertNull(store.updateTimer(timer, TimerAction.Finish, now))
+        }
+        open().use { store ->
+            val saved = store.load().single()
+            assertNull(store.stopwatch.value)
+            assertEquals(1500L, saved.durationMs)
+            assertEquals(Instant.ofEpochMilli(now.wall), saved.time)
+            store.updateTimer(null, TimerAction.Start, now)
+            store.updateTimer(store.stopwatch.value, TimerAction.Pause, now)
+            store.updateTimer(store.stopwatch.value, TimerAction.Discard, now)
+            assertEquals(listOf(saved), store.load())
+        }
+    }
+
     @Test fun lateAuthenticationCannotUnlockRecreatedScreen() {
         val session = LockSession()
         val old = AuthenticationRequest()

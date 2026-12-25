@@ -51,6 +51,43 @@ class InteractionTest {
         app.deleteDatabase(name)
     }
 
+    @Test fun finishPausedTimerFromShortcutAndFindItInHistory() {
+        val clock = TimerClock.now(app)
+        kotlinx.coroutines.runBlocking {
+            store.updateTimer(null, TimerAction.Start, clock.copy(ticks = clock.ticks - 61230))
+            store.updateTimer(store.stopwatch.value, TimerAction.Pause, clock)
+        }
+        compose.onNodeWithContentDescription("计时").performClick()
+        compose.onNodeWithText("已暂停").assertIsDisplayed()
+        compose.onNodeWithText("结束").performClick()
+        compose.waitUntil(5000) { store.controller.timerFinish.value?.record != null }
+        compose.onNodeWithText("准备计时").assertDoesNotExist()
+        compose.onNodeWithText("上次时长").assertExists()
+        compose.onAllNodesWithText("—").assertCountEquals(3)
+        compose.onNodeWithText("已暂停").assertExists()
+        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText("准备计时").assertIsDisplayed()
+        compose.onNodeWithText("结束").assertDoesNotExist()
+        compose.onAllNodesWithText("01:01").assertCountEquals(3)
+        compose.onNodeWithContentDescription("计时历史").performClick()
+        compose.onNodeWithText("01:01.23").assertIsDisplayed()
+        assertEquals(61230L, store.records.value!!.single().durationMs)
+        assertEquals(null, store.stopwatch.value)
+    }
+
+    @Test fun timerSummaryUsesOnlyCompletedTimedRecords() {
+        val durations = listOf(7200000L, 60000L, null)
+        kotlinx.coroutines.runBlocking {
+            store.merge(durations.mapIndexed { index, duration ->
+                FeilemeRecord(0, Instant.ofEpochMilli(index.toLong()), durationMs = duration)
+            })
+        }
+        compose.onNodeWithContentDescription("计时").performClick()
+        compose.onNodeWithText("01:00").assertExists()
+        compose.onNodeWithText("1:00:30").assertExists()
+        compose.onNodeWithText("2:00:00").assertExists()
+    }
+
     @Test fun rapidSaveKeepsBothEntriesWithoutQuickDelete() {
         val additions = List(2) { FeilemeRecord(0, Instant.EPOCH) }
         val edit = RecordEdit(RecordType.MASTURBATION, Instant.EPOCH, java.time.ZoneOffset.UTC, 2,

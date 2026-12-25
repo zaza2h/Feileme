@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">飞了么</string>
+    <string name="shortcut_quick_record">一键记录</string>
+    <string name="shortcut_timer">计时</string>
+    <string name="shortcut_statistics">查看统计</string>
+    <string name="shortcut_calendar">查看日历</string>
     <string name="nav_home">首页</string>
     <string name="nav_calendar">日历</string>
     <string name="nav_statistics">统计</string>
